@@ -130,6 +130,12 @@ class InstallerActivity :
         if (AppConfig.isDebug && AppConfig.LEVEL == Level.UNSTABLE) logIntentDetails("onCreate", intent)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        permissionRequester = PermissionRequester(this, permissionChecker)
+        // Set up the callback to intercept the settings launch event
+        permissionRequester.onBeforeLaunchSettings = {
+            Timber.d("Launching settings for permission, preventing session closure in onStop.")
+            isRequestingPermission = true
+        }
         Timber.d("onCreate. SavedInstanceState is ${if (savedInstanceState == null) "null" else "not null"}")
 
         lifecycleScope.launch {
@@ -190,13 +196,6 @@ class InstallerActivity :
             appSettingsRepo.getBoolean(BooleanSetting.DialogDisableNotificationOnDismiss).collect {
                 disableNotificationOnDismiss = it
             }
-        }
-
-        permissionRequester = PermissionRequester(this, permissionChecker)
-        // Set up the callback to intercept the settings launch event
-        permissionRequester.onBeforeLaunchSettings = {
-            Timber.d("Launching settings for permission, preventing session closure in onStop.")
-            isRequestingPermission = true
         }
 
         val originalSessionId = if (savedInstanceState == null) {
