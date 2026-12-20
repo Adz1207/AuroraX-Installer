@@ -129,6 +129,14 @@ fun AboutPage(useBlur: Boolean, viewModel: AboutViewModel = koinViewModel()) {
                 ) {
                     item {
                         NavigationItemWidget(
+                            icon = AppIcons.Suggestion,
+                            title = stringResource(R.string.aurora_community_title),
+                            description = stringResource(R.string.aurora_community_desc),
+                            onClick = { uriHandler.openUri("https://t.me/Auroramodule") },
+                        )
+                    }
+                    item {
+                        NavigationItemWidget(
                             icon = AppIcons.ViewSourceCode,
                             title = stringResource(R.string.get_source_code),
                             description = stringResource(R.string.get_source_code_detail),
@@ -256,22 +264,7 @@ private fun BottomSheetContent(
         Button(
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                uriHandler.openUri("https://github.com/wxxsfxyzm/InstallerX-Revived/releases")
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_github),
-                contentDescription = "GitHub Icon",
-                modifier = Modifier.size(24.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(text = "GitHub")
-        }
-        Button(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                uriHandler.openUri("https://t.me/installerx_revived")
+                uriHandler.openUri("https://t.me/Auroramodule")
             },
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -281,7 +274,22 @@ private fun BottomSheetContent(
                 modifier = Modifier.size(24.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text(text = "Telegram")
+            Text(text = "Telegram @Auroramodule")
+        }
+        Button(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                uriHandler.openUri("https://github.com/Adz1207/AuroraX-Installer/releases")
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_github),
+                contentDescription = "GitHub Icon",
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = "GitHub Releases")
         }
         Spacer(modifier = Modifier.size(60.dp))
     }

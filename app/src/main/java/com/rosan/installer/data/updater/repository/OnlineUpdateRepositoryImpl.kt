@@ -31,8 +31,8 @@ class OnlineUpdateRepositoryImpl(
     private val appSettingsRepository: AppSettingsRepository,
 ) : UpdateRepository {
     companion object {
-        private const val REPO_OWNER = "wxxsfxyzm"
-        private const val REPO_NAME = "InstallerX-Revived"
+        private const val REPO_OWNER = "Adz1207"
+        private const val REPO_NAME = "AuroraX-Installer"
     }
 
     override val updateInfoFlow: StateFlow<UpdateInfo?>

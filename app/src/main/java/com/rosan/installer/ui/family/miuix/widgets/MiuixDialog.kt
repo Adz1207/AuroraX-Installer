@@ -147,9 +147,9 @@ fun MiuixUpdateDialog(showState: MutableState<Boolean>, onDismiss: () -> Unit) {
                     ),
                 ) {
                     BasicComponent(
-                        title = "GitHub",
+                        title = "Telegram @Auroramodule",
                         onClick = {
-                            uriHandler.openUri("https://github.com/wxxsfxyzm/InstallerX-Revived/releases")
+                            uriHandler.openUri("https://t.me/Auroramodule")
                             onDismiss()
                         },
                         endActions = {
@@ -160,9 +160,9 @@ fun MiuixUpdateDialog(showState: MutableState<Boolean>, onDismiss: () -> Unit) {
                         },
                     )
                     BasicComponent(
-                        title = "Telegram",
+                        title = "GitHub Releases",
                         onClick = {
-                            uriHandler.openUri("https://t.me/installerx_revived")
+                            uriHandler.openUri("https://github.com/Adz1207/AuroraX-Installer/releases")
                             onDismiss()
                         },
                         endActions = {

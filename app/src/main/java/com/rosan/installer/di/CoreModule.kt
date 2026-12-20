@@ -4,9 +4,12 @@ package com.rosan.installer.di
 
 import com.rosan.installer.core.reflection.ReflectionProvider
 import com.rosan.installer.core.reflection.ReflectionProviderImpl
+import com.rosan.installer.domain.aurora.AuroraAccessVerifier
+import com.rosan.installer.framework.aurora.AuroraAccessVerifierImpl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.qualifier.named
@@ -19,4 +22,6 @@ val coreModule = module {
     }
 
     singleOf(::ReflectionProviderImpl) { bind<ReflectionProvider>() }
+
+    single<AuroraAccessVerifier> { AuroraAccessVerifierImpl(androidContext()) }
 }

@@ -598,6 +598,11 @@ private fun AboutContentBody(
                         legacyColors = cardColors,
                     ) {
                         MiuixNavigationItemWidget(
+                            title = stringResource(R.string.aurora_community_title),
+                            description = stringResource(R.string.aurora_community_desc),
+                            onClick = { uriHandler.openUri("https://t.me/Auroramodule") },
+                        )
+                        MiuixNavigationItemWidget(
                             title = stringResource(R.string.get_source_code),
                             description = stringResource(R.string.get_source_code_detail),
                             onClick = { uriHandler.openUri("https://github.com/wxxsfxyzm/InstallerX-Revived") },

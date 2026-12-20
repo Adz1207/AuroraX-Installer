@@ -236,6 +236,6 @@ class PreferredViewModel(
 
     private fun buildBackupFileName(): String {
         val timestamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        return "InstallerX-Revived-backup-$timestamp.installerx-backup.json"
+        return "AuroraX-Installer-backup-$timestamp.aurorax-backup.json"
     }
 }

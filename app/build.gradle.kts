@@ -31,9 +31,8 @@ android {
     val hasCustomSigning = storeFile != null && storePassword != null && keyAlias != null && keyPassword != null
 
     defaultConfig {
-        // If you use InstallerX source code, package it into apk or other installation package format
-        // Please change the applicationId to one that does not conflict with any official release.
-        applicationId = project.findProperty("APP_ID") as String? ?: "com.rosan.installer.x.revived"
+        // AuroraX Installer edition (distinct applicationId so it does not conflict with upstream releases).
+        applicationId = project.findProperty("APP_ID") as String? ?: "com.aurorax.installer"
 
         // Version control retrieved from git, with a build-plugin fallback when git is unavailable.
         versionCode = project.getGitCommitCount()

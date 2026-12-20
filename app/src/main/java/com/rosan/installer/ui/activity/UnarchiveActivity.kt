@@ -16,12 +16,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.rosan.installer.domain.archive.model.UnarchiveStatus
+import com.rosan.installer.domain.aurora.AuroraAccessState
+import com.rosan.installer.domain.aurora.AuroraAccessVerifier
 import com.rosan.installer.domain.session.model.ProgressEntity
 import com.rosan.installer.domain.session.model.UnarchiveErrorInfo
 import com.rosan.installer.domain.session.repository.InstallerSessionManager
 import com.rosan.installer.domain.session.repository.InstallerSessionRepository
+import com.rosan.installer.domain.settings.provider.ThemeStateProvider
+import com.rosan.installer.ui.aurora.AuroraAccessGate
+import com.rosan.installer.ui.theme.InstallerSettingsTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,6 +41,8 @@ import timber.log.Timber
 @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
 class UnarchiveActivity : ComponentActivity() {
     private val sessionManager: InstallerSessionManager by inject()
+    private val themeStateProvider: ThemeStateProvider by inject()
+    private val auroraAccessVerifier: AuroraAccessVerifier by inject()
     private var session: InstallerSessionRepository? = null
     private var job: Job? = null
     private var sessionClosed = false
@@ -40,6 +51,16 @@ class UnarchiveActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
+        lifecycleScope.launch {
+            if (auroraAccessVerifier.verify(force = false) !is AuroraAccessState.Authorized) {
+                showAuroraAccessGate { startUnarchiveFlow() }
+                return@launch
+            }
+            startUnarchiveFlow()
+        }
+    }
+
+    private fun startUnarchiveFlow() {
         val resolvedSession = sessionManager.getOrCreate(null)
         session = resolvedSession
         collectSession(resolvedSession)
@@ -51,9 +72,31 @@ class UnarchiveActivity : ComponentActivity() {
         }
     }
 
+    private fun showAuroraAccessGate(onAuthorized: () -> Unit) {
+        var proceeded = false
+        setContent {
+            val uiState by themeStateProvider.themeStateFlow.collectAsStateWithLifecycle()
+            if (!uiState.isLoaded) return@setContent
+            InstallerSettingsTheme(uiState) { _, _ ->
+                AuroraAccessGate(
+                    verifier = auroraAccessVerifier,
+                    onClose = { finish() },
+                ) {
+                    LaunchedEffect(Unit) {
+                        if (!proceeded) {
+                            proceeded = true
+                            onAuthorized()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         this.intent = intent
+        if (auroraAccessVerifier.accessState.value !is AuroraAccessState.Authorized) return
         handleIntent(intent, session ?: sessionManager.getOrCreate(null).also { session = it })
     }
 

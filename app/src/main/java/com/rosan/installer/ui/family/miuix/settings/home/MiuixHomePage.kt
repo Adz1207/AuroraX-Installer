@@ -225,7 +225,7 @@ fun MiuixHomePage(
                                     contentDescription = null,
                                 )
                             },
-                            onClick = { uriHandler.openUri("https://wxxsfxyzm.github.io/InstallerX-Revived-Website/") },
+                            onClick = { uriHandler.openUri("https://t.me/Auroramodule") },
                         )
                     }
                 }

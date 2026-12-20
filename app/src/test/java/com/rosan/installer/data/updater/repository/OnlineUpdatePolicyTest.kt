@@ -144,6 +144,6 @@ class OnlineUpdatePolicyTest {
     private fun asset(name: String, url: String = "https://github.com/example/$name") = GithubAsset(name = name, browserDownloadUrl = url)
 
     private companion object {
-        const val OFFICIAL_PACKAGE = "com.rosan.installer.x.revived"
+        const val OFFICIAL_PACKAGE = "com.aurorax.installer"
     }
 }

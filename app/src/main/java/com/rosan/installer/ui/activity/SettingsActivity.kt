@@ -14,8 +14,10 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.rosan.installer.R
+import com.rosan.installer.domain.aurora.AuroraAccessVerifier
 import com.rosan.installer.domain.settings.provider.ThemeStateProvider
 import com.rosan.installer.framework.packageupdate.SelfUpdateRecoveryManager
+import com.rosan.installer.ui.aurora.AuroraAccessGate
 import com.rosan.installer.ui.navigation.InstallerNavContainer
 import com.rosan.installer.ui.theme.InstallerSettingsTheme
 import com.rosan.installer.ui.theme.LocalWindowLayoutInfo
@@ -43,6 +45,7 @@ class SettingsActivity :
 
     private val themeStateProvider by inject<ThemeStateProvider>()
     private val selfUpdateRecoveryManager by inject<SelfUpdateRecoveryManager>()
+    private val auroraAccessVerifier by inject<AuroraAccessVerifier>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -68,7 +71,9 @@ class SettingsActivity :
                 LocalWindowLayoutInfo provides layoutInfo,
             ) {
                 InstallerSettingsTheme(uiState) { backdropColor, pageTheme ->
-                    InstallerNavContainer(uiState, backdropColor, pageTheme)
+                    AuroraAccessGate(verifier = auroraAccessVerifier) {
+                        InstallerNavContainer(uiState, backdropColor, pageTheme)
+                    }
                 }
             }
         }

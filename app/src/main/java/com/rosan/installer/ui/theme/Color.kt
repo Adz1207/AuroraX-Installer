@@ -4,8 +4,8 @@ package com.rosan.installer.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val primaryLight = Color(0xFF4A672D)
-val primaryDark = Color(0xFFAFD18C)
+val primaryLight = Color(0xFF1D4ED8)
+val primaryDark = Color(0xFF38BDF8)
 
 val miuixSheetColorLight = Color(0xFFF7F7F7)
 val miuixSheetColorDark = Color(0xFF242424)

@@ -17,11 +17,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.rosan.installer.R
 import com.rosan.installer.core.app.ActivityContracts.KEY_INSTALLER_ID
@@ -29,6 +31,8 @@ import com.rosan.installer.core.bitmask.hasFlag
 import com.rosan.installer.core.device.model.Level
 import com.rosan.installer.core.env.AppConfig
 import com.rosan.installer.data.engine.policy.UnknownSourcePermissionChecker
+import com.rosan.installer.domain.aurora.AuroraAccessState
+import com.rosan.installer.domain.aurora.AuroraAccessVerifier
 import com.rosan.installer.domain.device.model.PermissionType
 import com.rosan.installer.domain.device.provider.DeviceCapabilityProvider
 import com.rosan.installer.domain.device.provider.PermissionChecker
@@ -45,7 +49,9 @@ import com.rosan.installer.domain.settings.repository.AppSettingsRepository
 import com.rosan.installer.domain.settings.repository.BooleanSetting
 import com.rosan.installer.framework.auth.BiometricAuthBridge
 import com.rosan.installer.framework.packageupdate.SelfUpdateRecoveryManager
+import com.rosan.installer.ui.aurora.AuroraAccessGate
 import com.rosan.installer.ui.common.permission.PermissionRequester
+import com.rosan.installer.ui.theme.InstallerSettingsTheme
 import com.rosan.installer.util.platformLaunchReferrer
 import com.rosan.installer.util.toast
 import kotlinx.coroutines.CoroutineScope
@@ -73,6 +79,7 @@ class InstallerActivity :
 
     private val appSettingsRepo by inject<AppSettingsRepository>()
     private val themeStateProvider: ThemeStateProvider by inject()
+    private val auroraAccessVerifier: AuroraAccessVerifier by inject()
     private var disableNotificationOnDismiss = false
 
     private val sessionManager: InstallerSessionManager by inject()
@@ -129,7 +136,32 @@ class InstallerActivity :
             // Re-check after configuration recreation as well: a previous lifecycle coroutine may
             // have been cancelled while waiting for the recovery DataStore transaction.
             if (recoverFromAndroid17SelfUpdate()) return@launch
+            if (auroraAccessVerifier.verify(force = false) !is AuroraAccessState.Authorized) {
+                showAuroraAccessGate { initializeInstaller(savedInstanceState) }
+                return@launch
+            }
             initializeInstaller(savedInstanceState)
+        }
+    }
+
+    private fun showAuroraAccessGate(onAuthorized: () -> Unit) {
+        var proceeded = false
+        setContent {
+            val uiState by themeStateProvider.themeStateFlow.collectAsStateWithLifecycle()
+            if (!uiState.isLoaded) return@setContent
+            InstallerSettingsTheme(uiState) { _, _ ->
+                AuroraAccessGate(
+                    verifier = auroraAccessVerifier,
+                    onClose = { finishWithInstallResultIfRequested() },
+                ) {
+                    LaunchedEffect(Unit) {
+                        if (!proceeded) {
+                            proceeded = true
+                            onAuthorized()
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -271,10 +303,14 @@ class InstallerActivity :
             logIntentDetails("onNewIntent", intent)
         }
 
+        super.onNewIntent(intent)
+        if (auroraAccessVerifier.accessState.value !is AuroraAccessState.Authorized) {
+            this.intent = intent
+            return
+        }
+
         val isSystemConfirmAction = intent.isSystemConfirmAction()
         val incomingCallerUid = if (isSystemConfirmAction) currentCallerUid() else Process.INVALID_UID
-
-        super.onNewIntent(intent)
 
         if (isSystemConfirmAction) {
             val sysSessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)

@@ -166,7 +166,7 @@ class AppSettingsRepositoryImpl(
                 prefs[AppDataStore.THEME_PALETTE_STYLE] ?: PaletteStyle.TonalSpot.name,
             ),
             colorSpec = ThemeColorSpec.fromValueOrDefault(prefs[AppDataStore.THEME_COLOR_SPEC] ?: ThemeColorSpec.SPEC_2025.name),
-            useDynamicColor = prefs[AppDataStore.THEME_USE_DYNAMIC_COLOR] ?: true,
+            useDynamicColor = prefs[AppDataStore.THEME_USE_DYNAMIC_COLOR] ?: false,
             miuixOptions = MiuixOptions(
                 useMonet = prefs[AppDataStore.UI_USE_MIUIX_MONET] ?: false,
                 useOs4 = prefs[AppDataStore.UI_USE_MIUIX_OS4] ?: false,
@@ -388,6 +388,6 @@ class AppSettingsRepositoryImpl(
     }
 
     private companion object {
-        private const val DEFAULT_SEED_COLOR = 0xFF4A672D.toInt()
+        private const val DEFAULT_SEED_COLOR = 0xFF2563EB.toInt()
     }
 }

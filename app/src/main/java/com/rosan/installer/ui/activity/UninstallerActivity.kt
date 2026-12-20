@@ -9,8 +9,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.rosan.installer.R
 import com.rosan.installer.core.app.ActivityContracts.KEY_UNINSTALLER_ID
+import com.rosan.installer.domain.aurora.AuroraAccessState
+import com.rosan.installer.domain.aurora.AuroraAccessVerifier
 import com.rosan.installer.domain.device.model.PermissionType
 import com.rosan.installer.domain.device.provider.PermissionChecker
 import com.rosan.installer.domain.session.model.ProgressEntity
@@ -18,7 +23,9 @@ import com.rosan.installer.domain.session.repository.InstallerSessionManager
 import com.rosan.installer.domain.session.repository.InstallerSessionRepository
 import com.rosan.installer.domain.settings.provider.ThemeStateProvider
 import com.rosan.installer.framework.auth.BiometricAuthBridge
+import com.rosan.installer.ui.aurora.AuroraAccessGate
 import com.rosan.installer.ui.common.permission.PermissionRequester
+import com.rosan.installer.ui.theme.InstallerSettingsTheme
 import com.rosan.installer.util.toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +43,7 @@ class UninstallerActivity :
     }
 
     private val themeStateProvider by inject<ThemeStateProvider>()
+    private val auroraAccessVerifier by inject<AuroraAccessVerifier>()
     private val sessionManager by inject<InstallerSessionManager>()
     private var session: InstallerSessionRepository? = null
     private var job: Job? = null
@@ -59,6 +67,16 @@ class UninstallerActivity :
             isRequestingPermission = true
         }
 
+        lifecycleScope.launch {
+            if (auroraAccessVerifier.verify(force = false) !is AuroraAccessState.Authorized) {
+                showAuroraAccessGate { proceedAfterAuth(savedInstanceState) }
+                return@launch
+            }
+            proceedAfterAuth(savedInstanceState)
+        }
+    }
+
+    private fun proceedAfterAuth(savedInstanceState: Bundle?) {
         if (savedInstanceState == null) {
             startUninstallIntent(intent)
             return
@@ -70,9 +88,34 @@ class UninstallerActivity :
         showContent()
     }
 
+    private fun showAuroraAccessGate(onAuthorized: () -> Unit) {
+        var proceeded = false
+        setContent {
+            val uiState by themeStateProvider.themeStateFlow.collectAsStateWithLifecycle()
+            if (!uiState.isLoaded) return@setContent
+            InstallerSettingsTheme(uiState) { _, _ ->
+                AuroraAccessGate(
+                    verifier = auroraAccessVerifier,
+                    onClose = { finish() },
+                ) {
+                    LaunchedEffect(Unit) {
+                        if (!proceeded) {
+                            proceeded = true
+                            onAuthorized()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         Timber.d("UninstallerActivity onNewIntent.")
+        if (auroraAccessVerifier.accessState.value !is AuroraAccessState.Authorized) {
+            this.intent = intent
+            return
+        }
 
         if (shouldDeferUninstallIntent()) {
             sessionManager.enqueueForegroundUninstall(Intent(intent).apply { removeExtra(KEY_UNINSTALLER_ID) })

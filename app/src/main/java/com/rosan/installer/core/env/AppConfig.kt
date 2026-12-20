@@ -12,7 +12,7 @@ object AppConfig {
         else -> Level.UNSTABLE
     }
 
-    const val OFFICIAL_PACKAGE_NAME = "com.rosan.installer.x.revived"
+    const val OFFICIAL_PACKAGE_NAME = "com.aurorax.installer"
     val isDebug: Boolean = BuildConfig.DEBUG
     const val VERSION_NAME: String = BuildConfig.VERSION_NAME
     const val VERSION_CODE: Int = BuildConfig.VERSION_CODE

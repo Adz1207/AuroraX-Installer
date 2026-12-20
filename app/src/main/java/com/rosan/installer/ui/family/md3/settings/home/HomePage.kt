@@ -236,7 +236,7 @@ fun HomePage(
                             iconPlaceholder = false,
                             title = stringResource(R.string.home_learn_more_installerx_title),
                             description = stringResource(R.string.home_learn_more_installerx_desc),
-                            onClick = { uriHandler.openUri("https://wxxsfxyzm.github.io/InstallerX-Revived-Website/") },
+                            onClick = { uriHandler.openUri("https://t.me/Auroramodule") },
                         )
                     }
                 }

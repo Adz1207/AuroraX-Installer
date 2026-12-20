@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">InstallerX Revived</string>
+    <string name="app_name" translatable="false">AuroraX Installer</string>
     <!--<string name="agreement_text">Here is our user policy, Please read and agree to it. &lt;a href="https://iamr0s.github.io/InstallerXDocs/terms"&gt;User Policy&lt;/a&gt;, &lt;a href="https://iamr0s.github.io/InstallerXDocs/privacy"&gt;Privacy Policy&lt;/a&gt; This message won\'t show up again after you agree.</string>-->
     <string name="warning">Warning</string>
     <string name="open_source_license">Open Source License</string>
@@ -83,7 +83,7 @@
     <string name="lab">Laboratory</string>
     <string name="lab_desc">Access experimental and developer features</string>
     <string name="debug">Debug</string>
-    <string name="about_detail">About InstallerX Revived</string>
+    <string name="about_detail">About AuroraX Installer</string>
     <string name="app_version_info_format">%1$s %2$s (%3$s)</string>
     <string name="updating">Updating…</string>
     <string name="get_update">Get update</string>
@@ -92,7 +92,7 @@
     <string name="get_update_directly">Get update directly</string>
     <string name="get_update_directly_desc">Get update directly from GitHub and install, no cache will be left</string>
     <string name="get_source_code">Check for source code</string>
-    <string name="get_source_code_detail">Check for source code on GitHub</string>
+    <string name="get_source_code_detail">Based on InstallerX-Revived (GPLv3) on GitHub</string>
     <string name="save_logs">Save Logs</string>
     <string name="save_logs_desc">Save log to local file for debugging purposes</string>
     <string name="export_logs">Export Logs</string>
@@ -101,9 +101,9 @@
     <string name="internet_access_disabled">Offline</string>
     <string name="network_access">Network access</string>
     <string name="allow_internet_access">Allow Internet access</string>
-    <string name="allow_internet_access_desc">Allow InstallerX Revived to check for updates and download APKs from network links</string>
-    <string name="uninstall_title">Uninstall InstallerX Revived</string>
-    <string name="uninstall_content">After uninstalling this app, you will no longer be able to use InstallerX Revived to install apps.</string>
+    <string name="allow_internet_access_desc">Allow AuroraX Installer to check for updates and download APKs from network links</string>
+    <string name="uninstall_title">Uninstall AuroraX Installer</string>
+    <string name="uninstall_content">After uninstalling this app, you will no longer be able to use AuroraX Installer to install apps.</string>
     <string name="stable">Stable</string>
     <string name="preview">Preview</string>
     <string name="unstable">Unstable</string>
@@ -241,7 +241,7 @@
     <string name="backup_settings_restore_ignored_settings">Ignored settings: %1$d</string>
     <string name="backup_settings_restore_warnings_title">Warnings</string>
     <string name="backup_settings_validation_failed_title">Invalid backup</string>
-    <string name="backup_settings_validation_invalid_file">The selected file is not a valid InstallerX Revived backup.</string>
+    <string name="backup_settings_validation_invalid_file">The selected file is not a valid AuroraX Installer backup.</string>
     <string name="backup_settings_validation_unsupported_format">Unsupported backup format version %1$s. Current version supports up to %2$s.</string>
     <string name="backup_settings_validation_empty">The backup does not contain profiles, scopes, settings, or history records.</string>
     <string name="backup_settings_validation_invalid_profile_id">Invalid profile id: %1$s</string>
@@ -269,11 +269,11 @@
     <string name="ignore_battery_optimizations_desc_disabled">Already Ignored</string>
     <string name="default_installer">Default Installer</string>
     <string name="lock_default_installer">Set as default installer</string>
-    <string name="lock_default_installer_desc">Set InstallerX Revived as the default app to install APKs</string>
+    <string name="lock_default_installer_desc">Set AuroraX Installer as the default app to install APKs</string>
     <string name="lock_default_installer_success">Successfully set as default installer</string>
     <string name="lock_default_installer_failed">Couldn\'t set as default installer</string>
     <string name="unlock_default_installer">Unset as default installer</string>
-    <string name="unlock_default_installer_desc">Unset InstallerX Revived as the default installer to install APKs</string>
+    <string name="unlock_default_installer_desc">Unset AuroraX Installer as the default installer to install APKs</string>
     <string name="unlock_default_installer_success">Successfully unset as default installer</string>
     <string name="unlock_default_installer_failed">Couldn\'t unset as default installer</string>
     <string name="locking_default_installer">Setting as default installer…</string>
@@ -385,7 +385,7 @@
     <string name="config_auto_delete_zip_desc">In addition to deleting the installation package, also delete the compressed file containing the installation package.</string>
     <string name="config_network_source_mode">Network source handling</string>
     <string name="network_source_mode_warning_title">Signature verification limitations</string>
-    <string name="network_source_mode_warning_desc">Automatic and Stream only modes may stream APKs and split-package archives. For streamed single APKs, InstallerX Revived cannot perform full APK signature verification, so the profile setting that blocks apps with mismatched signatures cannot take effect. InstallerX Revived still reads and compares signing certificates: matching certificates are allowed, while different certificates or compatibility that cannot be confirmed follow the profile setting for blocking unknown signatures. Streamed APKS, APKM, and XAPK archives only read base APK signing information when accessible, without fully verifying each APK or downloading the archive for signature analysis. Local or fully downloaded archives follow the signature check setting. Android still performs final signature verification during installation.</string>
+    <string name="network_source_mode_warning_desc">Automatic and Stream only modes may stream APKs and split-package archives. For streamed single APKs, AuroraX Installer cannot perform full APK signature verification, so the profile setting that blocks apps with mismatched signatures cannot take effect. AuroraX Installer still reads and compares signing certificates: matching certificates are allowed, while different certificates or compatibility that cannot be confirmed follow the profile setting for blocking unknown signatures. Streamed APKS, APKM, and XAPK archives only read base APK signing information when accessible, without fully verifying each APK or downloading the archive for signature analysis. Local or fully downloaded archives follow the signature check setting. Android still performs final signature verification during installation.</string>
     <string name="config_network_source_cache">Full download</string>
     <string name="config_network_source_cache_desc">Download the complete source before analysis, Maximum Compatibility</string>
     <string name="config_network_source_smart">Automatic</string>
@@ -576,7 +576,7 @@
     <string name="installer_installing_module">Installing Module</string>
     <string name="installer_install_failed">Install failed</string>
     <string name="installer_install_success">Install success</string>
-    <string name="self_update_install_success">InstallerX Revived was updated successfully</string>
+    <string name="self_update_install_success">AuroraX Installer was updated successfully</string>
     <string name="installer_install_complete">Install complete</string>
     <string name="batch_install_result_message">Batch installation: %1$d/%2$d successful</string>
     <string name="installer_move_to_background">Run in background</string>
@@ -680,7 +680,7 @@
     <string name="permission_access_mock_location">Access mock location</string>
     <string name="permission_dhizuku">Use Dhizuku</string>
     <string name="permission_unknown">Unknown permission</string>
-    <string name="installer_running">InstallerX Revived is running</string>
+    <string name="installer_running">AuroraX Installer is running</string>
     <string name="installer_version_short">Ver. %1$s (%2$s)</string>
     <string name="version_with_prefix_format">%1$s %2$s</string>
     <string name="installer_version_name_label">Version Name:</string>
@@ -708,7 +708,7 @@
     <string name="exception_resolve_failed_strong_etag_required">Stream only mode requires a strong HTTP ETag from the server</string>
     <string name="exception_resolve_failed_low_storage_unsupported">Stream only mode requires Android 9 or newer</string>
     <string name="exception_resolve_failed_streaming_probe">Stream only mode could not inspect this package through HTTP range requests</string>
-    <string name="exception_initiator_not_visible">Permission denied due to package visibility restrictions. The app requesting the installation is hidden from InstallerX Revived. If you are using modules like \'Hide My Applist\', please allowlist InstallerX Revived</string>
+    <string name="exception_initiator_not_visible">Permission denied due to package visibility restrictions. The app requesting the installation is hidden from AuroraX Installer. If you are using modules like \'Hide My Applist\', please allowlist AuroraX Installer</string>
     <string name="exception_resolve_failed_no_internet_access">Internet access is disabled in the app\'s settings. Enable it in Network settings to use this feature.</string>
     <string name="exception_analyse_failed_all_files_unsupported">File not supported</string>
     <string name="exception_analyse_failed_streaming_source_unsupported">This source cannot be analyzed in Stream only mode. Choose Automatic or Full download.</string>
@@ -953,7 +953,7 @@
     <string name="lab_module_flashing">Enable module flashing</string>
     <string name="lab_module_flashing_desc">Always check twice before flashing any modules!</string>
     <string name="lab_module_flashing_show_art">Display ASCII art</string>
-    <string name="lab_module_flashing_show_art_desc">Display InstallerX Revived ASCII art when installation starts</string>
+    <string name="lab_module_flashing_show_art_desc">Display AuroraX Installer ASCII art when installation starts</string>
     <string name="lab_module_select_root_impl">Choose root implementation</string>
     <string name="lab_http_profile">HTTP Security Policy</string>
     <string name="lab_http_profile_secure">Secure connections only (HTTPS)</string>
@@ -1005,8 +1005,8 @@
     <string name="home_device_info_active_authorizer">Authorizer in use</string>
     <string name="home_device_info_default_installer">Default Installer Activity</string>
     <string name="home_learn_more_title">Learn More</string>
-    <string name="home_learn_more_installerx_title">Learn about InstallerX Revived</string>
-    <string name="home_learn_more_installerx_desc">Learn how to configure and use InstallerX Revived</string>
+    <string name="home_learn_more_installerx_title">Learn about AuroraX Installer</string>
+    <string name="home_learn_more_installerx_desc">Learn how to configure and use AuroraX Installer</string>
     <string name="unarchive_restore">Restore</string>
     <string name="unarchive_title">Restore %1$s?</string>
     <string name="unarchive_message">%1$s will restore this archived app.</string>
@@ -1039,4 +1039,22 @@
     <string name="network_app_name_resources">APK resources</string>
     <string name="network_app_name_server_desc">Use the server filename for faster analysis.</string>
     <string name="network_app_name_resources_desc">Read the app name from APK resources. Analysis may be slower.</string>
+
+    <!-- AuroraX Installer exclusive access gate & branding -->
+    <string name="aurora_community_title">AuroraX Telegram (@Auroramodule)</string>
+    <string name="aurora_community_desc">Join the official AuroraX Module community channel</string>
+    <string name="aurora_gate_checking">Verifying AuroraX Module access…</string>
+    <string name="aurora_gate_title">AuroraX Module Users Only</string>
+    <string name="aurora_gate_subtitle">AuroraX Installer requires both an active root module (zygisk_lsposed or vector) and com.aurora.maps to be installed and enabled.</string>
+    <string name="aurora_gate_req_root_title">Root Module (zygisk_lsposed / vector)</string>
+    <string name="aurora_gate_root_active">Active: %1$s</string>
+    <string name="aurora_gate_root_denied">Root permission not granted — allow Superuser access and tap Check Again</string>
+    <string name="aurora_gate_root_missing">Not active in /data/adb/modules/ (ensure zygisk_lsposed or vector is enabled)</string>
+    <string name="aurora_gate_req_pkg_title">Aurora Module (com.aurora.maps)</string>
+    <string name="aurora_gate_pkg_active">Installed and active</string>
+    <string name="aurora_gate_pkg_disabled">Installed but currently disabled — please enable com.aurora.maps</string>
+    <string name="aurora_gate_pkg_missing">Not installed on this device</string>
+    <string name="aurora_gate_join_telegram">Join Telegram @Auroramodule</string>
+    <string name="aurora_gate_retry">Check Again</string>
+    <string name="aurora_gate_footer_note">Required to join official channel: https://t.me/Auroramodule</string>
 </resources>

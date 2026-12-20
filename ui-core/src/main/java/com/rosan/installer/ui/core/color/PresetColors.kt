@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 data class RawColor(val key: String, val color: Color)
 
 val PresetColors = listOf(
-    RawColor("default", Color(0xFF4A672D)),
+    RawColor("default", Color(0xFF2563EB)),
     RawColor("pink", Color(0xFFB94073)),
     RawColor("red", Color(0xFFBA1A1A)),
     RawColor("orange", Color(0xFF944A00)),
