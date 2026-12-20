@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
+﻿// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 AuroraX Installer contributors
 package com.rosan.installer.framework.aurora
 
@@ -110,7 +110,7 @@ class AuroraAccessVerifierImpl(private val context: Context) : AuroraAccessVerif
         }.getOrDefault(false)
     }
 
-    private data class RootProbeResult(
+    internal data class RootProbeResult(
         val rootGranted: Boolean,
         val activeModules: List<String>,
         val pkgInstalled: Boolean,
