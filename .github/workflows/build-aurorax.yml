@@ -79,11 +79,98 @@ jobs:
           fi
           ./gradlew assembleStableRelease --no-configuration-cache "${ARGS[@]}"
 
+      - name: Rename AuroraX Installer APK
+        id: rename_apk
+        env:
+          VERSION_NAME_INPUT: ${{ inputs.version_name }}
+        run: |
+          APK_DIR=$(find app/build/outputs/apk -type d | grep -iE '/stable/release$' | head -n 1)
+          if [ -z "${APK_DIR:-}" ]; then
+            echo "ERROR: Stable release APK output directory not found."
+            ls -R app/build/outputs/apk
+            exit 1
+          fi
+
+          ORIGINAL_APK=$(find "$APK_DIR" -maxdepth 1 -type f -name "*.apk" | head -n 1)
+          if [ -z "${ORIGINAL_APK:-}" ]; then
+            echo "ERROR: APK file not found in ${APK_DIR}."
+            ls -la "$APK_DIR"
+            exit 1
+          fi
+
+          VER="${VERSION_NAME_INPUT:-}"
+          if [ -z "$VER" ] && [ -f "${APK_DIR}/output-metadata.json" ]; then
+            VER=$(jq -r '.elements[0].versionName // empty' "${APK_DIR}/output-metadata.json")
+          fi
+          if [ -z "$VER" ]; then
+            VER=$(date -u +%y.%m)
+          fi
+
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          NEW_APK_NAME="AuroraX-Installer-${VER}-${SHORT_SHA}.apk"
+          NEW_APK_PATH="${APK_DIR}/${NEW_APK_NAME}"
+
+          echo "Renaming ${ORIGINAL_APK} -> ${NEW_APK_PATH}"
+          mv "$ORIGINAL_APK" "$NEW_APK_PATH"
+
+          echo "apk_path=${NEW_APK_PATH}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${NEW_APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
       - name: Upload AuroraX Installer APK
         uses: actions/upload-artifact@v7
         with:
           name: AuroraX-Installer-APK
-          path: app/build/outputs/apk/Stable/release/*.apk
+          path: ${{ steps.rename_apk.outputs.apk_path }}
           if-no-files-found: error
           retention-days: 14
           archive: false
+
+      - name: Send APK to Telegram
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TG_TOPIC_ID: ${{ secrets.TELEGRAM_TOPIC_ID }}
+          APK_PATH: ${{ steps.rename_apk.outputs.apk_path }}
+          APK_NAME: ${{ steps.rename_apk.outputs.apk_name }}
+          VER: ${{ steps.rename_apk.outputs.version }}
+          SHORT_SHA: ${{ steps.rename_apk.outputs.short_sha }}
+        run: |
+          if [ -z "${TG_TOKEN:-}" ] || [ -z "${TG_CHAT_ID:-}" ]; then
+            echo "Telegram secrets not configured; skipping Telegram upload."
+            exit 0
+          fi
+
+          CAPTION="AuroraX Installer ${VER} (${SHORT_SHA})
+          Branch: ${GITHUB_REF_NAME}
+          File: ${APK_NAME}
+          Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+          CURL_ARGS=(
+            -sS
+            --connect-timeout 30
+            --max-time 300
+            -F "chat_id=${TG_CHAT_ID}"
+            -F "document=@${APK_PATH}"
+            -F "caption=${CAPTION}"
+          )
+          if [ -n "${TG_TOPIC_ID:-}" ]; then
+            CURL_ARGS+=(-F "message_thread_id=${TG_TOPIC_ID}")
+          fi
+
+          for attempt in 1 2 3; do
+            echo "Sending ${APK_NAME} to Telegram (attempt ${attempt}/3)..."
+            RESPONSE=$(curl "${CURL_ARGS[@]}" "https://api.telegram.org/bot${TG_TOKEN}/sendDocument" || true)
+            if echo "$RESPONSE" | jq -e '.ok == true' > /dev/null 2>&1; then
+              echo "Successfully sent ${APK_NAME} to Telegram."
+              exit 0
+            fi
+            echo "Attempt ${attempt} failed. Response: ${RESPONSE}"
+            if [ "$attempt" -lt 3 ]; then
+              sleep 5
+            fi
+          done
+
+          echo "ERROR: Failed to send APK to Telegram after 3 attempts."
+          exit 1
