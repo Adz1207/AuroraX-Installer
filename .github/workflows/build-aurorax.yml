@@ -142,9 +142,20 @@ jobs:
             exit 0
           fi
 
+          COMMIT_RAW=$(git log -1 --pretty=format:'%s%n%n%b' | awk '{lines[NR]=$0} END {start=1; while (start<=NR && lines[start]=="") start++; end=NR; while (end>=start && lines[end]=="") end--; for (i=start; i<=end; i++) print lines[i]}')
+          if [ "${#COMMIT_RAW}" -gt 700 ]; then
+            COMMIT_MSG="${COMMIT_RAW:0:699}…"
+          else
+            COMMIT_MSG="${COMMIT_RAW}"
+          fi
+
           CAPTION="AuroraX Installer ${VER} (${SHORT_SHA})
           Branch: ${GITHUB_REF_NAME}
           File: ${APK_NAME}
+
+          Perubahan / Changelog:
+          ${COMMIT_MSG}
+
           Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
           CURL_ARGS=(

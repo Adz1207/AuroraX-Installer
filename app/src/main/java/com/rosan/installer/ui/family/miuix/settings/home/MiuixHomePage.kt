@@ -230,6 +230,31 @@ fun MiuixHomePage(
                     }
                 }
 
+                item {
+                    Card(modifier = Modifier.padding(bottom = 12.dp)) {
+                        BasicComponent(
+                            title = stringResource(R.string.history),
+                            summary = stringResource(R.string.home_history_entry_desc),
+                            startAction = {
+                                Icon(
+                                    imageVector = AppIcons.History,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(end = 12.dp),
+                                )
+                            },
+                            endActions = {
+                                Icon(
+                                    imageVector = AppIcons.ArrowIndicator,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                )
+                            },
+                            onClick = { navigator.push(Route.History) },
+                        )
+                    }
+                }
+
                 item { Spacer(modifier = Modifier.navigationBarsPadding()) }
             }
         }

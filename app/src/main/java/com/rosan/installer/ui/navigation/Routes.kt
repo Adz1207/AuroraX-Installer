@@ -48,6 +48,9 @@ sealed interface Route : NavKey {
     data object Priv : Route
 
     @Serializable
+    data object History : Route
+
+    @Serializable
     data object AuthorizerCust : Route
 
     @Serializable

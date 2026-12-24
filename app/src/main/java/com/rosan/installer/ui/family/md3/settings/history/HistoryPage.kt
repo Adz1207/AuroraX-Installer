@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
@@ -71,6 +73,7 @@ import com.rosan.installer.ui.core.theme.bottomShape
 import com.rosan.installer.ui.core.theme.middleShape
 import com.rosan.installer.ui.core.theme.singleShape
 import com.rosan.installer.ui.core.theme.topShape
+import com.rosan.installer.ui.family.md3.widget.setting.AppExpressiveBackButton
 import com.rosan.installer.ui.feature.settings.history.HistoryBadgeType
 import com.rosan.installer.ui.feature.settings.history.HistoryViewAction
 import com.rosan.installer.ui.feature.settings.history.HistoryViewModel
@@ -97,6 +100,7 @@ fun HistoryPage(
     viewModel: HistoryViewModel = koinViewModel(),
     title: String,
     outerPadding: PaddingValues = PaddingValues(0.dp),
+    onBack: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -105,6 +109,7 @@ fun HistoryPage(
         state = state,
         title = title,
         outerPadding = outerPadding,
+        onBack = onBack,
         onAction = viewModel::dispatch,
     )
 }
@@ -116,6 +121,7 @@ private fun HistoryPageContent(
     state: HistoryViewState,
     title: String,
     outerPadding: PaddingValues,
+    onBack: (() -> Unit)? = null,
     onAction: (HistoryViewAction) -> Unit,
 ) {
     val topAppBarState = rememberTopAppBarState()
@@ -139,11 +145,24 @@ private fun HistoryPageContent(
         topBar = {
             LargeFlexibleTopAppBar(
                 modifier = Modifier.installerMaterial3BlurEffect(backdrop),
+                windowInsets = if (onBack != null) {
+                    TopAppBarDefaults.windowInsets.add(WindowInsets(left = 12.dp))
+                } else {
+                    TopAppBarDefaults.windowInsets
+                },
                 title = {
                     Text(
                         text = title,
-                        modifier = Modifier.padding(start = 12.dp),
+                        modifier = if (onBack != null) Modifier else Modifier.padding(start = 12.dp),
                     )
+                },
+                navigationIcon = {
+                    if (onBack != null) {
+                        Row {
+                            AppExpressiveBackButton(onClick = onBack)
+                            Spacer(modifier = Modifier.size(16.dp))
+                        }
+                    }
                 },
                 actions = {
                     IconButton(

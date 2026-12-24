@@ -58,7 +58,7 @@ import com.rosan.installer.ui.core.effects.FloatingBottomBarMode
 import com.rosan.installer.ui.core.icons.AppIcons
 import com.rosan.installer.ui.family.md3.NavigationTab
 import com.rosan.installer.ui.family.md3.settings.config.all.AllPage
-import com.rosan.installer.ui.family.md3.settings.history.HistoryPage
+import com.rosan.installer.ui.family.md3.settings.autoclicker.AutoClickerPage
 import com.rosan.installer.ui.family.md3.settings.home.HomePage
 import com.rosan.installer.ui.family.md3.settings.preferred.PreferredPage
 import com.rosan.installer.ui.md3.theme.installerMaterial3BlurEffect
@@ -284,7 +284,7 @@ private fun Material3SettingsPagerContent(
                 outerPadding = outerPadding,
             )
 
-            2 -> HistoryPage(
+            2 -> AutoClickerPage(
                 useBlur = useBlur,
                 title = tabs[page].label,
                 outerPadding = outerPadding,

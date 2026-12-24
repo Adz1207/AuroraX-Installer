@@ -4,12 +4,15 @@ package com.rosan.installer.ui.family.md3
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
+import com.rosan.installer.R
 import com.rosan.installer.domain.session.repository.InstallerSessionRepository
 import com.rosan.installer.domain.settings.model.preferences.ThemeState
 import com.rosan.installer.ui.family.UiFamilyHost
 import com.rosan.installer.ui.family.UiFamilyPageTheme
 import com.rosan.installer.ui.family.md3.settings.config.apply.ApplyPage
 import com.rosan.installer.ui.family.md3.settings.config.edit.EditPage
+import com.rosan.installer.ui.family.md3.settings.history.HistoryPage
 import com.rosan.installer.ui.family.md3.settings.home.installer.DefaultInstallerPage
 import com.rosan.installer.ui.family.md3.settings.home.priv.PrivPage
 import com.rosan.installer.ui.family.md3.settings.preferred.about.AboutPage
@@ -24,6 +27,7 @@ import com.rosan.installer.ui.family.md3.settings.preferred.theme.ThemeSettingsP
 import com.rosan.installer.ui.family.md3.settings.preferred.uninstaller.UninstallerGlobalSettingsPage
 import com.rosan.installer.ui.feature.settings.SettingsSharedViewModel
 import com.rosan.installer.ui.md3.theme.Material3InstallerTheme
+import com.rosan.installer.ui.navigation.LocalNavigator
 import com.rosan.installer.ui.navigation.Route
 import com.rosan.installer.ui.theme.InstallerTheme
 
@@ -47,6 +51,7 @@ internal object Material3FamilyHost : UiFamilyHost {
     @Composable
     override fun RouteContent(route: Route, uiState: ThemeState, sharedViewModel: SettingsSharedViewModel) {
         val useBlur = uiState.useBlur
+        val navigator = LocalNavigator.current
         when (route) {
             Route.Main -> Material3MainPageWrapper(uiState, sharedViewModel)
             is Route.EditConfig -> EditPage(id = route.id.takeIf { it != -1L }, useBlur = useBlur)
@@ -63,6 +68,11 @@ internal object Material3FamilyHost : UiFamilyHost {
             Route.Lab -> LabPage(useBlur)
             Route.DefaultInstaller -> DefaultInstallerPage(useBlur)
             Route.Priv -> PrivPage(useBlur)
+            Route.History -> HistoryPage(
+                useBlur = useBlur,
+                title = stringResource(R.string.history),
+                onBack = { navigator.pop() },
+            )
         }
     }
 }

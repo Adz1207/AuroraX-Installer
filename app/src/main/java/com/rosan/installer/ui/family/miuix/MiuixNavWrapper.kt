@@ -56,10 +56,10 @@ fun MiuixMainPageWrapper(uiState: ThemeState, sharedViewModel: SettingsSharedVie
     val homeLabel = stringResource(R.string.home)
     val homeIcon = ImageVector.vectorResource(R.drawable.ic_tile_icon)
     val configLabel = stringResource(R.string.config)
-    val historyLabel = stringResource(R.string.history)
+    val autoClickerLabel = stringResource(R.string.autoclicker_tab_label)
     val preferredLabel = stringResource(R.string.preferred)
 
-    val navigationItems = remember(homeLabel, configLabel, historyLabel, preferredLabel) {
+    val navigationItems = remember(homeLabel, configLabel, autoClickerLabel, preferredLabel) {
         listOf(
             NavigationItem(
                 label = homeLabel,
@@ -70,8 +70,8 @@ fun MiuixMainPageWrapper(uiState: ThemeState, sharedViewModel: SettingsSharedVie
                 icon = Icons.Rounded.RoomPreferences,
             ),
             NavigationItem(
-                label = historyLabel,
-                icon = AppIcons.History,
+                label = autoClickerLabel,
+                icon = AppIcons.PressInstallBackground,
             ),
             NavigationItem(
                 label = preferredLabel,

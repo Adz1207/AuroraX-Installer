@@ -43,7 +43,7 @@ import com.rosan.installer.ui.core.effects.FloatingBottomBar
 import com.rosan.installer.ui.core.effects.FloatingBottomBarMode
 import com.rosan.installer.ui.core.icons.AppIcons
 import com.rosan.installer.ui.family.miuix.settings.config.all.MiuixAllPage
-import com.rosan.installer.ui.family.miuix.settings.history.MiuixHistoryPage
+import com.rosan.installer.ui.family.miuix.settings.autoclicker.MiuixAutoClickerPage
 import com.rosan.installer.ui.family.miuix.settings.home.MiuixHomePage
 import com.rosan.installer.ui.family.miuix.settings.preferred.MiuixPreferredPage
 import com.rosan.installer.ui.miuix.widgets.MiuixGlassNavigationAction
@@ -485,7 +485,7 @@ private fun SettingsPagerContent(
                 snackbarHostState = snackbarHostState,
             )
 
-            2 -> MiuixHistoryPage(
+            2 -> MiuixAutoClickerPage(
                 enableBlur = useBlur,
                 useOs4 = useOs4,
                 title = navigationItems[page].label,

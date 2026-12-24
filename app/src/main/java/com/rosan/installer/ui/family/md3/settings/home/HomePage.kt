@@ -50,6 +50,7 @@ import com.rosan.installer.R
 import com.rosan.installer.core.env.DeviceConfig
 import com.rosan.installer.domain.settings.model.config.Authorizer
 import com.rosan.installer.domain.settings.model.preferences.RootMode
+import com.rosan.installer.ui.core.icons.AppIcons
 import com.rosan.installer.ui.core.widgets.card.AnimatedFluidBackground
 import com.rosan.installer.ui.feature.settings.home.HomePageViewAction
 import com.rosan.installer.ui.feature.settings.home.HomePageViewModel
@@ -237,6 +238,20 @@ fun HomePage(
                             title = stringResource(R.string.home_learn_more_installerx_title),
                             description = stringResource(R.string.home_learn_more_installerx_desc),
                             onClick = { uriHandler.openUri("https://t.me/Auroramodule") },
+                        )
+                    }
+                }
+            }
+            item {
+                SegmentedColumn(
+                    contentPadding = PaddingValues(top = 12.dp),
+                ) {
+                    item {
+                        BaseWidget(
+                            icon = AppIcons.History,
+                            title = stringResource(R.string.history),
+                            description = stringResource(R.string.home_history_entry_desc),
+                            onClick = { navigator.push(Route.History) },
                         )
                     }
                 }

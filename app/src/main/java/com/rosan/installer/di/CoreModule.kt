@@ -5,7 +5,9 @@ package com.rosan.installer.di
 import com.rosan.installer.core.reflection.ReflectionProvider
 import com.rosan.installer.core.reflection.ReflectionProviderImpl
 import com.rosan.installer.domain.aurora.AuroraAccessVerifier
+import com.rosan.installer.domain.autoclicker.AutoClickerController
 import com.rosan.installer.framework.aurora.AuroraAccessVerifierImpl
+import com.rosan.installer.framework.autoclicker.AutoClickerControllerImpl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,4 +26,11 @@ val coreModule = module {
     singleOf(::ReflectionProviderImpl) { bind<ReflectionProvider>() }
 
     single<AuroraAccessVerifier> { AuroraAccessVerifierImpl(androidContext()) }
+
+    single<AutoClickerController> {
+        AutoClickerControllerImpl(
+            context = androidContext(),
+            appScope = get(named("AppScope")),
+        )
+    }
 }

@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 AuroraX Installer contributors
+package com.rosan.installer.domain.autoclicker
+
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class AutoClickerDomainTest {
+    @Test
+    fun sanitizeIntervalMsClampsToSafeBounds() {
+        assertEquals(AutoClickerDefaults.MIN_INTERVAL_MS, sanitizeIntervalMs(0L))
+        assertEquals(AutoClickerDefaults.MIN_INTERVAL_MS, sanitizeIntervalMs(10L))
+        assertEquals(350L, sanitizeIntervalMs(350L))
+        assertEquals(AutoClickerDefaults.MAX_INTERVAL_MS, sanitizeIntervalMs(120_000L))
+    }
+
+    @Test
+    fun speedPresetMatchesStandardIntervals() {
+        assertEquals(AutoClickerSpeedPreset.FAST, AutoClickerSpeedPreset.fromInterval(150L))
+        assertEquals(AutoClickerSpeedPreset.NORMAL, AutoClickerSpeedPreset.fromInterval(350L))
+        assertEquals(AutoClickerSpeedPreset.SLOW, AutoClickerSpeedPreset.fromInterval(1000L))
+        assertEquals(AutoClickerSpeedPreset.CUSTOM, AutoClickerSpeedPreset.fromInterval(450L))
+    }
+
+    @Test
+    fun shouldContinueClickingHonorsUnlimitedAndFiniteLimits() {
+        assertTrue(shouldContinueClicking(completedClicks = 9999L, maxClicks = 0))
+        assertTrue(shouldContinueClicking(completedClicks = 49L, maxClicks = 50))
+        assertFalse(shouldContinueClicking(completedClicks = 50L, maxClicks = 50))
+    }
+
+    @Test
+    fun nextPointIndexCyclesThroughTargets() {
+        assertEquals(-1, nextPointIndex(currentIndex = -1, pointCount = 0))
+        assertEquals(0, nextPointIndex(currentIndex = -1, pointCount = 3))
+        assertEquals(1, nextPointIndex(currentIndex = 0, pointCount = 3))
+        assertEquals(2, nextPointIndex(currentIndex = 1, pointCount = 3))
+        assertEquals(0, nextPointIndex(currentIndex = 2, pointCount = 3))
+    }
+
+    @Test
+    fun applyCoordinateJitterStaysWithinScreenAndRadius() {
+        val random = Random(42)
+        repeat(50) {
+            val (x, y) = applyCoordinateJitter(
+                x = 2,
+                y = 1919,
+                jitterEnabled = true,
+                jitterPx = 6,
+                screenWidth = 1080,
+                screenHeight = 1920,
+                random = random,
+            )
+            assertTrue(x in 0..8)
+            assertTrue(y in 1913..1919)
+        }
+
+        val (exactX, exactY) = applyCoordinateJitter(
+            x = 500,
+            y = 900,
+            jitterEnabled = false,
+            jitterPx = 10,
+            screenWidth = 1080,
+            screenHeight = 1920,
+        )
+        assertEquals(500 to 900, exactX to exactY)
+    }
+
+    @Test
+    fun buildRootTouchCommandFormatsTapAndLongPressSafely() {
+        assertEquals("input touchscreen tap 540 960", buildRootTouchCommand(540, 960, 35L))
+        assertEquals("input touchscreen tap 0 0", buildRootTouchCommand(-5, -10, 35L))
+        assertEquals(
+            "input touchscreen swipe 300 400 300 400 180",
+            buildRootTouchCommand(300, 400, 180L),
+        )
+    }
+
+    @Test
+    fun swipeDurationSanitizationPresetsAndRootSwipeCommand() {
+        assertEquals(AutoClickerDefaults.MIN_SWIPE_DURATION_MS, sanitizeSwipeDurationMs(10L))
+        assertEquals(300L, sanitizeSwipeDurationMs(300L))
+        assertEquals(AutoClickerDefaults.MAX_SWIPE_DURATION_MS, sanitizeSwipeDurationMs(9999L))
+
+        assertEquals(AutoClickerSwipePreset.FAST, AutoClickerSwipePreset.fromDuration(150L))
+        assertEquals(AutoClickerSwipePreset.NORMAL, AutoClickerSwipePreset.fromDuration(300L))
+        assertEquals(AutoClickerSwipePreset.SLOW, AutoClickerSwipePreset.fromDuration(600L))
+        assertEquals(AutoClickerSwipePreset.CUSTOM, AutoClickerSwipePreset.fromDuration(450L))
+
+        assertEquals(
+            "input touchscreen swipe 500 1400 500 600 300",
+            buildRootSwipeCommand(500, 1400, 500, 600, 300L),
+        )
+        assertEquals(
+            "input touchscreen swipe 0 0 100 200 80",
+            buildRootSwipeCommand(-20, -10, 100, 200, 10L),
+        )
+    }
+}

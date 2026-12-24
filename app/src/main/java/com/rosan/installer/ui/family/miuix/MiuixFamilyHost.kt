@@ -5,6 +5,8 @@ package com.rosan.installer.ui.family.miuix
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import com.rosan.installer.R
 import com.rosan.installer.domain.session.repository.InstallerSessionRepository
 import com.rosan.installer.domain.settings.model.preferences.ThemeState
 import com.rosan.installer.ui.family.UiFamilyHost
@@ -12,6 +14,7 @@ import com.rosan.installer.ui.family.UiFamilyPageTheme
 import com.rosan.installer.ui.family.miuix.installer.MiuixInstallerPage
 import com.rosan.installer.ui.family.miuix.settings.config.apply.MiuixApplyPage
 import com.rosan.installer.ui.family.miuix.settings.config.edit.MiuixEditPage
+import com.rosan.installer.ui.family.miuix.settings.history.MiuixHistoryPage
 import com.rosan.installer.ui.family.miuix.settings.home.installer.MiuixDefaultInstallerPage
 import com.rosan.installer.ui.family.miuix.settings.home.priv.MiuixPrivPage
 import com.rosan.installer.ui.family.miuix.settings.preferred.about.MiuixAboutPage
@@ -27,6 +30,7 @@ import com.rosan.installer.ui.family.miuix.settings.preferred.uninstaller.MiuixU
 import com.rosan.installer.ui.feature.settings.SettingsSharedViewModel
 import com.rosan.installer.ui.miuix.theme.MiuixInstallerTheme
 import com.rosan.installer.ui.miuix.theme.rememberMiuixThemeController
+import com.rosan.installer.ui.navigation.LocalNavigator
 import com.rosan.installer.ui.navigation.Route
 import com.rosan.installer.ui.theme.InstallerTheme
 
@@ -54,6 +58,7 @@ internal object MiuixFamilyHost : UiFamilyHost {
     @Composable
     override fun RouteContent(route: Route, uiState: ThemeState, sharedViewModel: SettingsSharedViewModel) {
         val useBlur = uiState.useBlur
+        val navigator = LocalNavigator.current
         when (route) {
             Route.Main -> MiuixMainPageWrapper(uiState, sharedViewModel)
             is Route.EditConfig -> MiuixEditPage(id = route.id.takeIf { it != -1L }, useBlur = useBlur)
@@ -70,6 +75,12 @@ internal object MiuixFamilyHost : UiFamilyHost {
             Route.Lab -> MiuixLabPage(useBlur)
             Route.DefaultInstaller -> MiuixDefaultInstallerPage(useBlur)
             Route.Priv -> MiuixPrivPage(useBlur)
+            Route.History -> MiuixHistoryPage(
+                enableBlur = useBlur,
+                useOs4 = InstallerTheme.useMiuixOs4,
+                title = stringResource(R.string.history),
+                onBack = { navigator.pop() },
+            )
         }
     }
 }

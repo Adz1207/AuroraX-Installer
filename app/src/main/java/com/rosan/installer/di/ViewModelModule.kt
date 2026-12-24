@@ -5,6 +5,7 @@ package com.rosan.installer.di
 import com.rosan.installer.domain.session.repository.InstallerSessionRepository
 import com.rosan.installer.ui.feature.installer.InstallerViewModel
 import com.rosan.installer.ui.feature.settings.SettingsSharedViewModel
+import com.rosan.installer.ui.feature.settings.autoclicker.AutoClickerViewModel
 import com.rosan.installer.ui.feature.settings.config.all.AllViewModel
 import com.rosan.installer.ui.feature.settings.config.apply.ApplyViewModel
 import com.rosan.installer.ui.feature.settings.config.edit.EditViewModel
@@ -27,6 +28,7 @@ import org.koin.dsl.module
 val viewModelModule = module {
     viewModelOf(::SettingsSharedViewModel)
     viewModelOf(::HomePageViewModel)
+    viewModelOf(::AutoClickerViewModel)
     viewModelOf(::AllViewModel)
     viewModelOf(::HistoryViewModel)
     viewModelOf(::PreferredViewModel)
