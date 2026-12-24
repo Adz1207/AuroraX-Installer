@@ -527,7 +527,7 @@ class AutoClickerControllerImpl(
             .map { app ->
                 AutoClickerTargetApp(
                     packageName = app.packageName,
-                    label = app.label.ifBlank { app.packageName },
+                    label = app.label?.takeIf { it.isNotBlank() } ?: app.packageName,
                 )
             }
             .sortedBy { it.label.lowercase() }
