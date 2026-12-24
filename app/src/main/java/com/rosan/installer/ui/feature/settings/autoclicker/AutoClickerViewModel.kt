@@ -8,12 +8,23 @@ import com.rosan.installer.domain.autoclicker.AutoClickerController
 import com.rosan.installer.domain.autoclicker.AutoClickerSpeedPreset
 import com.rosan.installer.domain.autoclicker.AutoClickerState
 import com.rosan.installer.domain.autoclicker.AutoClickerSwipePreset
+import com.rosan.installer.domain.autoclicker.AutoClickerTargetApp
 import com.rosan.installer.domain.autoclicker.AutoClickerTargetType
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 sealed interface AutoClickerAction {
     data class RefreshEnvironment(val probeRoot: Boolean = true) : AutoClickerAction
+
+    data object LoadUserApps : AutoClickerAction
+
+    data class SelectTargetApp(val app: AutoClickerTargetApp) : AutoClickerAction
+
+    data object StartOverlayAndLaunchApp : AutoClickerAction
+
+    data object LaunchSelectedApp : AutoClickerAction
 
     data class SelectInitialTargetType(val type: AutoClickerTargetType) : AutoClickerAction
 
@@ -29,6 +40,12 @@ sealed interface AutoClickerAction {
 
     data class UpdateMaxClicks(val maxClicks: Int) : AutoClickerAction
 
+    data class SaveScript(val name: String) : AutoClickerAction
+
+    data class LoadScript(val scriptId: String) : AutoClickerAction
+
+    data class DeleteScript(val scriptId: String) : AutoClickerAction
+
     data object StartOverlay : AutoClickerAction
 
     data object StopOverlay : AutoClickerAction
@@ -43,6 +60,12 @@ class AutoClickerViewModel(
 ) : ViewModel() {
     val state: StateFlow<AutoClickerState> = controller.state
 
+    private val mutableUserApps = MutableStateFlow<List<AutoClickerTargetApp>>(emptyList())
+    val userApps: StateFlow<List<AutoClickerTargetApp>> = mutableUserApps.asStateFlow()
+
+    private val mutableIsLoadingApps = MutableStateFlow(false)
+    val isLoadingApps: StateFlow<Boolean> = mutableIsLoadingApps.asStateFlow()
+
     init {
         viewModelScope.launch {
             controller.refreshEnvironment(probeRoot = true)
@@ -55,6 +78,32 @@ class AutoClickerViewModel(
                 viewModelScope.launch {
                     controller.refreshEnvironment(probeRoot = action.probeRoot)
                 }
+            }
+
+            AutoClickerAction.LoadUserApps -> {
+                if (mutableIsLoadingApps.value) return
+                viewModelScope.launch {
+                    mutableIsLoadingApps.value = true
+                    try {
+                        mutableUserApps.value = controller.loadUserApps()
+                    } finally {
+                        mutableIsLoadingApps.value = false
+                    }
+                }
+            }
+
+            is AutoClickerAction.SelectTargetApp -> {
+                controller.selectTargetApp(action.app)
+            }
+
+            AutoClickerAction.StartOverlayAndLaunchApp -> {
+                if (controller.startOverlay()) {
+                    val _ = controller.launchSelectedApp()
+                }
+            }
+
+            AutoClickerAction.LaunchSelectedApp -> {
+                val _ = controller.launchSelectedApp()
             }
 
             is AutoClickerAction.SelectInitialTargetType -> {
@@ -87,6 +136,18 @@ class AutoClickerViewModel(
 
             is AutoClickerAction.UpdateMaxClicks -> {
                 controller.updateMaxClicks(action.maxClicks)
+            }
+
+            is AutoClickerAction.SaveScript -> {
+                val _ = controller.saveCurrentScript(action.name)
+            }
+
+            is AutoClickerAction.LoadScript -> {
+                val _ = controller.loadScript(action.scriptId)
+            }
+
+            is AutoClickerAction.DeleteScript -> {
+                controller.deleteScript(action.scriptId)
             }
 
             AutoClickerAction.StartOverlay -> {

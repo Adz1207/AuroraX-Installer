@@ -4,9 +4,9 @@
 
 package com.rosan.installer.ui.family.md3.settings.autoclicker
 
-import android.content.Context
-import android.content.Intent
-import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,51 +15,67 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosan.installer.R
 import com.rosan.installer.domain.autoclicker.AutoClickerDefaults
 import com.rosan.installer.domain.autoclicker.AutoClickerError
+import com.rosan.installer.domain.autoclicker.AutoClickerScript
 import com.rosan.installer.domain.autoclicker.AutoClickerSpeedPreset
 import com.rosan.installer.domain.autoclicker.AutoClickerSwipePreset
+import com.rosan.installer.domain.autoclicker.AutoClickerTargetApp
 import com.rosan.installer.domain.autoclicker.AutoClickerTargetType
+import com.rosan.installer.domain.autoclicker.buildDefaultScriptName
 import com.rosan.installer.ui.core.icons.AppIcons
 import com.rosan.installer.ui.feature.settings.autoclicker.AutoClickerAction
 import com.rosan.installer.ui.feature.settings.autoclicker.AutoClickerViewModel
+import com.rosan.installer.ui.feature.settings.autoclicker.openAutoClickerOverlaySettings
+import com.rosan.installer.ui.feature.settings.autoclicker.rememberAppIconBitmap
 import com.rosan.installer.ui.md3.theme.getMaterial3AppBarColor
 import com.rosan.installer.ui.md3.theme.installerMaterial3BlurEffect
 import com.rosan.installer.ui.md3.theme.rememberMaterial3BlurBackdrop
@@ -77,11 +93,61 @@ fun AutoClickerPage(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.state.collectAsStateWithLifecycle()
+    val userApps by viewModel.userApps.collectAsStateWithLifecycle()
+    val isLoadingApps by viewModel.isLoadingApps.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val backdrop = rememberMaterial3BlurBackdrop(useBlur)
 
+    var showAppPicker by remember { mutableStateOf(false) }
+    var showLaunchConfirm by remember { mutableStateOf(false) }
+    var showSaveDialog by remember { mutableStateOf(false) }
+
     OnLifecycleEvent(event = Lifecycle.Event.ON_RESUME) {
         viewModel.dispatch(AutoClickerAction.RefreshEnvironment(probeRoot = uiState.isRootAvailable != true))
+    }
+
+    if (showAppPicker) {
+        AppPickerDialog(
+            apps = userApps,
+            isLoading = isLoadingApps,
+            selectedPackage = uiState.selectedApp?.packageName,
+            onSelect = { app ->
+                viewModel.dispatch(AutoClickerAction.SelectTargetApp(app))
+                showAppPicker = false
+            },
+            onDismiss = { showAppPicker = false },
+        )
+    }
+
+    val selectedAppForLaunch = uiState.selectedApp
+    if (showLaunchConfirm && selectedAppForLaunch != null) {
+        LaunchTargetAppDialog(
+            app = selectedAppForLaunch,
+            onConfirmLaunch = {
+                showLaunchConfirm = false
+                viewModel.dispatch(AutoClickerAction.StartOverlayAndLaunchApp)
+            },
+            onDismiss = { showLaunchConfirm = false },
+        )
+    }
+
+    if (showSaveDialog) {
+        val suggestedName = uiState.activeScript?.name
+            ?: buildDefaultScriptName(uiState.selectedApp?.label, uiState.savedScripts.size + 1)
+        SaveScriptDialog(
+            initialName = suggestedName,
+            onSave = { name ->
+                val finalName = name.trim().ifEmpty { suggestedName }
+                viewModel.dispatch(AutoClickerAction.SaveScript(finalName))
+                showSaveDialog = false
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.autoclicker_script_saved_toast, finalName),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            },
+            onDismiss = { showSaveDialog = false },
+        )
     }
 
     Scaffold(
@@ -119,10 +185,16 @@ fun AutoClickerPage(
                     isOverlayActive = uiState.isOverlayActive,
                     isRunning = uiState.isRunning,
                     hasOverlayPermission = uiState.hasOverlayPermission,
+                    selectedApp = uiState.selectedApp,
                     clickCount = uiState.clickCount,
                     pointCount = uiState.config.points.size,
-                    onRequestOverlayPermission = { openOverlayPermissionSettings(context) },
-                    onStartOverlay = { viewModel.dispatch(AutoClickerAction.StartOverlay) },
+                    onRequestOverlayPermission = { openAutoClickerOverlaySettings(context) },
+                    onOpenAppPicker = {
+                        viewModel.dispatch(AutoClickerAction.LoadUserApps)
+                        showAppPicker = true
+                    },
+                    onRequestLaunchSelectedApp = { showLaunchConfirm = true },
+                    onOpenSelectedApp = { viewModel.dispatch(AutoClickerAction.LaunchSelectedApp) },
                     onStopOverlay = { viewModel.dispatch(AutoClickerAction.StopOverlay) },
                     onToggleClicking = { viewModel.dispatch(AutoClickerAction.ToggleClicking) },
                 )
@@ -132,9 +204,29 @@ fun AutoClickerPage(
                 item {
                     ErrorBannerCard(
                         error = error,
+                        detail = uiState.lastErrorDetail,
                         onDismiss = { viewModel.dispatch(AutoClickerAction.ClearError) },
                     )
                 }
+            }
+
+            item {
+                SavedScriptsCard(
+                    scripts = uiState.savedScripts,
+                    activeScriptId = uiState.activeScriptId,
+                    onSaveClick = { showSaveDialog = true },
+                    onLoadScript = { script ->
+                        viewModel.dispatch(AutoClickerAction.LoadScript(script.id))
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.autoclicker_script_loaded_toast, script.name),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                    onDeleteScript = { script ->
+                        viewModel.dispatch(AutoClickerAction.DeleteScript(script.id))
+                    },
+                )
             }
 
             item {
@@ -142,7 +234,7 @@ fun AutoClickerPage(
                     isRootAvailable = uiState.isRootAvailable,
                     hasOverlayPermission = uiState.hasOverlayPermission,
                     onRecheckRoot = { viewModel.dispatch(AutoClickerAction.RefreshEnvironment(probeRoot = true)) },
-                    onOpenOverlaySettings = { openOverlayPermissionSettings(context) },
+                    onOpenOverlaySettings = { openAutoClickerOverlaySettings(context) },
                 )
             }
 
@@ -185,10 +277,13 @@ private fun HeroControlCard(
     isOverlayActive: Boolean,
     isRunning: Boolean,
     hasOverlayPermission: Boolean,
+    selectedApp: AutoClickerTargetApp?,
     clickCount: Long,
     pointCount: Int,
     onRequestOverlayPermission: () -> Unit,
-    onStartOverlay: () -> Unit,
+    onOpenAppPicker: () -> Unit,
+    onRequestLaunchSelectedApp: () -> Unit,
+    onOpenSelectedApp: () -> Unit,
     onStopOverlay: () -> Unit,
     onToggleClicking: () -> Unit,
 ) {
@@ -254,6 +349,20 @@ private fun HeroControlCard(
                 }
             }
 
+            if (selectedApp != null) {
+                SelectedTargetAppRow(
+                    app = selectedApp,
+                    actionLabel = stringResource(
+                        if (isOverlayActive) {
+                            R.string.autoclicker_action_open_app
+                        } else {
+                            R.string.autoclicker_action_change_app
+                        },
+                    ),
+                    onAction = if (isOverlayActive) onOpenSelectedApp else onOpenAppPicker,
+                )
+            }
+
             if (!hasOverlayPermission) {
                 Button(
                     onClick = onRequestOverlayPermission,
@@ -262,11 +371,20 @@ private fun HeroControlCard(
                     Text(stringResource(R.string.autoclicker_action_grant_overlay))
                 }
             } else if (!isOverlayActive) {
-                Button(
-                    onClick = onStartOverlay,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.autoclicker_action_show_overlay))
+                if (selectedApp == null) {
+                    Button(
+                        onClick = onOpenAppPicker,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.autoclicker_action_select_app))
+                    }
+                } else {
+                    Button(
+                        onClick = onRequestLaunchSelectedApp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.autoclicker_action_start))
+                    }
                 }
             } else {
                 Row(
@@ -300,8 +418,357 @@ private fun HeroControlCard(
 }
 
 @Composable
+private fun SelectedTargetAppRow(
+    app: AutoClickerTargetApp,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    val iconBitmap = rememberAppIconBitmap(app.packageName)
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (iconBitmap != null) {
+                Image(
+                    bitmap = iconBitmap,
+                    contentDescription = app.label,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp)),
+                )
+            } else {
+                Icon(
+                    imageVector = AppIcons.InstallSource,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = app.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = app.packageName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FilledTonalButton(onClick = onAction) {
+                Text(actionLabel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedScriptsCard(
+    scripts: List<AutoClickerScript>,
+    activeScriptId: String?,
+    onSaveClick: () -> Unit,
+    onLoadScript: (AutoClickerScript) -> Unit,
+    onDeleteScript: (AutoClickerScript) -> Unit,
+) {
+    ElevatedCard(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright),
+        shape = RoundedCornerShape(20.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.autoclicker_scripts_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FilledTonalButton(onClick = onSaveClick) {
+                    Text(stringResource(R.string.autoclicker_scripts_save_action))
+                }
+            }
+
+            if (scripts.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.autoclicker_scripts_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                scripts.forEachIndexed { idx, script ->
+                    if (idx > 0) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    }
+                    val isActive = script.id == activeScriptId
+                    val summaryParts = buildList {
+                        script.targetApp?.label?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        add(
+                            stringResource(
+                                R.string.autoclicker_script_summary,
+                                script.config.points.size,
+                                script.config.intervalMs,
+                            ),
+                        )
+                    }.joinToString(" · ")
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = script.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (isActive) {
+                                    StatusChip(
+                                        text = stringResource(R.string.autoclicker_scripts_active_badge),
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = summaryParts,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        FilledTonalButton(onClick = { onLoadScript(script) }) {
+                            Text(stringResource(R.string.autoclicker_scripts_load_action))
+                        }
+                        OutlinedButton(
+                            onClick = { onDeleteScript(script) },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) {
+                            Text(stringResource(R.string.autoclicker_scripts_delete_action))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppPickerDialog(
+    apps: List<AutoClickerTargetApp>,
+    isLoading: Boolean,
+    selectedPackage: String?,
+    onSelect: (AutoClickerTargetApp) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(apps, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) {
+            apps
+        } else {
+            apps.filter {
+                it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.autoclicker_app_picker_title)) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.autoclicker_app_picker_search)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                } else if (filtered.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.autoclicker_app_picker_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(filtered, key = { it.packageName }) { app ->
+                            val iconBitmap = rememberAppIconBitmap(app.packageName)
+                            val isSelected = app.packageName == selectedPackage
+                            Surface(
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    Color.Transparent
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onSelect(app) },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    if (iconBitmap != null) {
+                                        Image(
+                                            bitmap = iconBitmap,
+                                            contentDescription = app.label,
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(RoundedCornerShape(8.dp)),
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = AppIcons.InstallSource,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(28.dp),
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = app.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = app.packageName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
+}
+
+@Composable
+private fun LaunchTargetAppDialog(
+    app: AutoClickerTargetApp,
+    onConfirmLaunch: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.autoclicker_launch_dialog_title, app.label)) },
+        text = { Text(stringResource(R.string.autoclicker_launch_dialog_message, app.label)) },
+        confirmButton = {
+            Button(onClick = onConfirmLaunch) {
+                Text(stringResource(R.string.autoclicker_action_launch_app))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun SaveScriptDialog(
+    initialName: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var scriptName by remember(initialName) { mutableStateOf(initialName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.autoclicker_script_save_dialog_title)) },
+        text = {
+            OutlinedTextField(
+                value = scriptName,
+                onValueChange = { scriptName = it },
+                label = { Text(stringResource(R.string.autoclicker_script_name_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(scriptName) },
+                enabled = scriptName.isNotBlank(),
+            ) {
+                Text(stringResource(R.string.autoclicker_scripts_save_action))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
 private fun ErrorBannerCard(
     error: AutoClickerError,
+    detail: String?,
     onDismiss: () -> Unit,
 ) {
     ElevatedCard(
@@ -315,12 +782,23 @@ private fun ErrorBannerCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = autoClickerErrorText(error),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+            Column(
                 modifier = Modifier.weight(1f),
-            )
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = autoClickerErrorText(error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                if (!detail.isNullOrBlank()) {
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
+                    )
+                }
+            }
             OutlinedButton(onClick = onDismiss) {
                 Text(stringResource(R.string.close))
             }
@@ -711,14 +1189,4 @@ private fun autoClickerErrorText(error: AutoClickerError): String = when (error)
     AutoClickerError.ROOT_PERMISSION_DENIED -> stringResource(R.string.autoclicker_error_root)
     AutoClickerError.NO_POINTS -> stringResource(R.string.autoclicker_error_no_points)
     AutoClickerError.ROOT_SHELL_FAILED -> stringResource(R.string.autoclicker_error_shell_failed)
-}
-
-internal fun openOverlayPermissionSettings(context: Context) {
-    val intent = Intent(
-        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-        "package:${context.packageName}".toUri(),
-    ).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    context.startActivity(intent)
 }

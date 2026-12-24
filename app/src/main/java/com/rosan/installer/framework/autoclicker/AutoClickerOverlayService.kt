@@ -28,11 +28,13 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.rosan.installer.R
 import com.rosan.installer.domain.autoclicker.AutoClickerController
 import com.rosan.installer.domain.autoclicker.AutoClickerDefaults
+import com.rosan.installer.domain.autoclicker.AutoClickerError
 import com.rosan.installer.domain.autoclicker.AutoClickerState
 import com.rosan.installer.domain.autoclicker.AutoClickerTargetType
 import com.rosan.installer.domain.autoclicker.ClickPoint
@@ -60,8 +62,12 @@ class AutoClickerOverlayService : Service() {
     private var addTapButton: TextView? = null
     private var addSwipeButton: TextView? = null
     private var removeButton: TextView? = null
+    private var saveScriptButton: TextView? = null
     private var counterLabel: TextView? = null
     private var swipeConnectorView: SwipeConnectorView? = null
+    private var swipeConnectorParams: WindowManager.LayoutParams? = null
+    private var lastShownErrorKey: Pair<AutoClickerError, String?>? = null
+    private var lastRenderedScriptId: String? = null
 
     private data class MarkerNode(
         val view: TextView,
@@ -176,11 +182,13 @@ class AutoClickerOverlayService : Service() {
     private fun ensureInitialPoint() {
         val currentConfig = controller.state.value.config
         if (currentConfig.points.isEmpty()) {
-            val metrics = resources.displayMetrics
+            val (screenWidth, screenHeight) = getRealDisplaySize(this)
             if (currentConfig.initialTargetType == AutoClickerTargetType.SWIPE) {
-                val cx = (metrics.widthPixels / 2).coerceIn(dp(64), metrics.widthPixels - dp(64))
-                val startY = ((metrics.heightPixels * 0.62f).roundToInt()).coerceIn(dp(120), metrics.heightPixels - dp(96))
-                val endY = ((metrics.heightPixels * 0.34f).roundToInt()).coerceIn(dp(96), metrics.heightPixels - dp(120))
+                val cx = (screenWidth / 2).coerceIn(dp(64), (screenWidth - dp(64)).coerceAtLeast(dp(64)))
+                val startY = ((screenHeight * 0.62f).roundToInt())
+                    .coerceIn(dp(120), (screenHeight - dp(96)).coerceAtLeast(dp(120)))
+                val endY = ((screenHeight * 0.34f).roundToInt())
+                    .coerceIn(dp(96), (screenHeight - dp(120)).coerceAtLeast(dp(96)))
                 controller.addSwipePoint(
                     startX = cx,
                     startY = startY,
@@ -189,8 +197,8 @@ class AutoClickerOverlayService : Service() {
                 )
             } else {
                 controller.addPoint(
-                    x = metrics.widthPixels / 2,
-                    y = metrics.heightPixels / 2,
+                    x = screenWidth / 2,
+                    y = screenHeight / 2,
                 )
             }
         }
@@ -230,11 +238,11 @@ class AutoClickerOverlayService : Service() {
 
         val plusBtn = createCircleActionButton(label = "+", bgColor = COLOR_ACTION_BG).apply {
             setOnClickListener {
-                val metrics = resources.displayMetrics
+                val (screenWidth, screenHeight) = getRealDisplaySize(this@AutoClickerOverlayService)
                 val count = controller.state.value.config.points.size
                 val offset = dp(24) * (count % 5)
-                val cx = ((metrics.widthPixels / 2) + offset).coerceIn(dp(48), metrics.widthPixels - dp(48))
-                val cy = ((metrics.heightPixels / 2) + offset).coerceIn(dp(96), metrics.heightPixels - dp(96))
+                val cx = ((screenWidth / 2) + offset).coerceIn(dp(48), (screenWidth - dp(48)).coerceAtLeast(dp(48)))
+                val cy = ((screenHeight / 2) + offset).coerceIn(dp(96), (screenHeight - dp(96)).coerceAtLeast(dp(96)))
                 controller.addPoint(cx, cy)
             }
         }
@@ -242,12 +250,14 @@ class AutoClickerOverlayService : Service() {
 
         val swipeBtn = createCircleActionButton(label = "↗", bgColor = COLOR_SWIPE_ACTION_BG).apply {
             setOnClickListener {
-                val metrics = resources.displayMetrics
+                val (screenWidth, screenHeight) = getRealDisplaySize(this@AutoClickerOverlayService)
                 val count = controller.state.value.config.points.size
                 val xShift = dp(20) * (count % 4)
-                val cx = ((metrics.widthPixels / 2) + xShift).coerceIn(dp(64), metrics.widthPixels - dp(64))
-                val startY = ((metrics.heightPixels * 0.62f).roundToInt()).coerceIn(dp(120), metrics.heightPixels - dp(96))
-                val endY = ((metrics.heightPixels * 0.34f).roundToInt()).coerceIn(dp(96), metrics.heightPixels - dp(120))
+                val cx = ((screenWidth / 2) + xShift).coerceIn(dp(64), (screenWidth - dp(64)).coerceAtLeast(dp(64)))
+                val startY = ((screenHeight * 0.62f).roundToInt())
+                    .coerceIn(dp(120), (screenHeight - dp(96)).coerceAtLeast(dp(120)))
+                val endY = ((screenHeight * 0.34f).roundToInt())
+                    .coerceIn(dp(96), (screenHeight - dp(120)).coerceAtLeast(dp(96)))
                 controller.addSwipePoint(
                     startX = cx,
                     startY = startY,
@@ -262,6 +272,21 @@ class AutoClickerOverlayService : Service() {
             setOnClickListener { controller.removeLastPoint() }
         }
         removeButton = minusBtn
+
+        val saveBtn = createCircleActionButton(label = "💾", bgColor = COLOR_SAVE_ACTION_BG).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setOnClickListener {
+                val saved = controller.quickSaveCurrentScript()
+                if (saved != null) {
+                    Toast.makeText(
+                        this@AutoClickerOverlayService,
+                        getString(R.string.autoclicker_script_saved_toast, saved.name),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+        saveScriptButton = saveBtn
 
         val countText = TextView(this).apply {
             text = "0"
@@ -288,16 +313,18 @@ class AutoClickerOverlayService : Service() {
         container.addView(plusBtn)
         container.addView(swipeBtn)
         container.addView(minusBtn)
+        container.addView(saveBtn)
         container.addView(countText)
         container.addView(closeBtn)
 
+        val (_, screenHeight) = getRealDisplaySize(this)
         val params = createOverlayParams(
             width = WindowManager.LayoutParams.WRAP_CONTENT,
             height = WindowManager.LayoutParams.WRAP_CONTENT,
             touchable = true,
         ).apply {
             x = dp(12)
-            y = resources.displayMetrics.heightPixels / 4
+            y = screenHeight / 4
         }
 
         var initialX = 0
@@ -375,7 +402,35 @@ class AutoClickerOverlayService : Service() {
             alpha = if (canRemove) 1f else 0.4f
         }
 
+        val canSave = !state.isRunning && state.config.points.isNotEmpty()
+        saveScriptButton?.apply {
+            isEnabled = canSave
+            alpha = if (canSave) 1f else 0.4f
+        }
+
         counterLabel?.text = state.clickCount.toString()
+
+        val error = state.lastError
+        if (error == null) {
+            lastShownErrorKey = null
+        } else {
+            val errorKey = error to state.lastErrorDetail
+            if (errorKey != lastShownErrorKey) {
+                lastShownErrorKey = errorKey
+                showOverlayErrorToast(error, state.lastErrorDetail)
+            }
+        }
+
+        if (state.activeScriptId != null && state.activeScriptId != lastRenderedScriptId) {
+            lastRenderedScriptId = state.activeScriptId
+            markers.values.forEach { holder ->
+                safeRemoveView(holder.startNode.view)
+                holder.endNode?.let { safeRemoveView(it.view) }
+            }
+            markers.clear()
+        } else if (state.activeScriptId == null) {
+            lastRenderedScriptId = null
+        }
 
         syncSwipeConnector(state.config.points, state.isRunning, state.activePointIndex)
         syncMarkers(
@@ -383,6 +438,17 @@ class AutoClickerOverlayService : Service() {
             isRunning = state.isRunning,
             activePointIndex = state.activePointIndex,
         )
+    }
+
+    private fun showOverlayErrorToast(error: AutoClickerError, detail: String?) {
+        val base = when (error) {
+            AutoClickerError.OVERLAY_PERMISSION_DENIED -> getString(R.string.autoclicker_error_overlay)
+            AutoClickerError.ROOT_PERMISSION_DENIED -> getString(R.string.autoclicker_error_root)
+            AutoClickerError.NO_POINTS -> getString(R.string.autoclicker_error_no_points)
+            AutoClickerError.ROOT_SHELL_FAILED -> getString(R.string.autoclicker_error_shell_failed)
+        }
+        val text = if (!detail.isNullOrBlank()) "$base ($detail)" else base
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
 
     private fun syncSwipeConnector(
@@ -394,6 +460,7 @@ class AutoClickerOverlayService : Service() {
         if (!hasSwipes) {
             swipeConnectorView?.let { safeRemoveView(it) }
             swipeConnectorView = null
+            swipeConnectorParams = null
             return
         }
 
@@ -402,16 +469,40 @@ class AutoClickerOverlayService : Service() {
                 width = WindowManager.LayoutParams.MATCH_PARENT,
                 height = WindowManager.LayoutParams.MATCH_PARENT,
                 touchable = false,
+                windowAlpha = if (isRunning) 0f else CONNECTOR_PAUSED_ALPHA,
             )
+            view.visibility = if (isRunning) View.GONE else View.VISIBLE
             try {
                 windowManager.addView(view, params)
                 swipeConnectorView = view
+                swipeConnectorParams = params
             } catch (e: Exception) {
                 Timber.e(e, "Failed to attach swipe connector overlay")
                 return
             }
         }
-        connector.updateSwipes(points = points, isRunning = isRunning, activePointIndex = activePointIndex)
+
+        // Hide full-screen connector while running so Android 12+ InputDispatcher never blocks touches
+        // due to untrusted overlay occlusion or FLAG_WINDOW_IS_OBSCURED.
+        val desiredVisibility = if (isRunning) View.GONE else View.VISIBLE
+        val desiredAlpha = if (isRunning) 0f else CONNECTOR_PAUSED_ALPHA
+        var layoutChanged = false
+        if (connector.visibility != desiredVisibility) {
+            connector.visibility = desiredVisibility
+            layoutChanged = true
+        }
+        swipeConnectorParams?.let { params ->
+            if (params.alpha != desiredAlpha) {
+                params.alpha = desiredAlpha
+                layoutChanged = true
+            }
+            if (layoutChanged) {
+                safeUpdateViewLayout(connector, params)
+            }
+        }
+        if (!isRunning) {
+            connector.updateSwipes(points = points, isRunning = false, activePointIndex = activePointIndex)
+        }
     }
 
     private fun syncMarkers(
@@ -446,37 +537,54 @@ class AutoClickerOverlayService : Service() {
             val displayNumber = index + 1
 
             holder.startNode.view.text = if (isSwipe) "${displayNumber}A" else displayNumber.toString()
-            holder.startNode.view.alpha = if (isRunning) 0.48f else 0.95f
+            holder.startNode.view.alpha = if (isRunning) 0f else 0.95f
             holder.startNode.view.background = buildTargetRingDrawable(
                 isActive = isActive,
                 isRunning = isRunning,
                 isSwipe = isSwipe,
                 isSwipeEnd = false,
             )
-            updateNodeTouchable(holder.startNode, touchable = !isRunning)
+            updateNodeRunningState(holder.startNode, isRunning = isRunning)
 
             holder.endNode?.let { endNode ->
                 endNode.view.text = "${displayNumber}B"
-                endNode.view.alpha = if (isRunning) 0.48f else 0.95f
+                endNode.view.alpha = if (isRunning) 0f else 0.95f
                 endNode.view.background = buildTargetRingDrawable(
                     isActive = isActive,
                     isRunning = isRunning,
                     isSwipe = true,
                     isSwipeEnd = true,
                 )
-                updateNodeTouchable(endNode, touchable = !isRunning)
+                updateNodeRunningState(endNode, isRunning = isRunning)
             }
         }
     }
 
-    private fun updateNodeTouchable(node: MarkerNode, touchable: Boolean) {
+    private fun updateNodeRunningState(node: MarkerNode, isRunning: Boolean) {
+        // Hide marker windows while running so injected touches hit the target app without occlusion.
+        val desiredVisibility = if (isRunning) View.GONE else View.VISIBLE
+        val desiredTouchable = !isRunning
+        val desiredAlpha = if (isRunning) 0f else MARKER_PAUSED_ALPHA
         val currentlyTouchable = (node.params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) == 0
-        if (touchable != currentlyTouchable) {
-            node.params.flags = if (touchable) {
+
+        var layoutChanged = false
+        if (node.view.visibility != desiredVisibility) {
+            node.view.visibility = desiredVisibility
+            layoutChanged = true
+        }
+        if (desiredTouchable != currentlyTouchable) {
+            node.params.flags = if (desiredTouchable) {
                 node.params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             } else {
                 node.params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             }
+            layoutChanged = true
+        }
+        if (node.params.alpha != desiredAlpha) {
+            node.params.alpha = desiredAlpha
+            layoutChanged = true
+        }
+        if (layoutChanged) {
             safeUpdateViewLayout(node.view, node.params)
         }
     }
@@ -527,6 +635,7 @@ class AutoClickerOverlayService : Service() {
         isSwipe: Boolean,
         isSwipeEnd: Boolean,
     ): MarkerNode? {
+        val running = controller.state.value.isRunning
         val sizePx = dp(TARGET_SIZE_DP)
         val marker = TextView(this).apply {
             text = label
@@ -536,17 +645,19 @@ class AutoClickerOverlayService : Service() {
             gravity = Gravity.CENTER
             background = buildTargetRingDrawable(
                 isActive = false,
-                isRunning = false,
+                isRunning = running,
                 isSwipe = isSwipe,
                 isSwipeEnd = isSwipeEnd,
             )
             elevation = dp(4).toFloat()
+            visibility = if (running) View.GONE else View.VISIBLE
         }
 
         val params = createOverlayParams(
             width = sizePx,
             height = sizePx,
-            touchable = !controller.state.value.isRunning,
+            touchable = !running,
+            windowAlpha = if (running) 0f else MARKER_PAUSED_ALPHA,
         ).apply {
             x = (initialCenterX - sizePx / 2).coerceAtLeast(0)
             y = (initialCenterY - sizePx / 2).coerceAtLeast(0)
@@ -591,6 +702,7 @@ class AutoClickerOverlayService : Service() {
                 MotionEvent.ACTION_UP -> {
                     if (isDragging) {
                         reportMarkerCenter(pointId, v, isSwipeEnd)
+                        val _ = v.post { reportMarkerCenter(pointId, v, isSwipeEnd) }
                     } else {
                         controller.togglePointType(pointId)
                     }
@@ -619,7 +731,9 @@ class AutoClickerOverlayService : Service() {
     }
 
     private fun reportMarkerCenter(pointId: Int, view: View, isSwipeEnd: Boolean) {
-        if (!view.isAttachedToWindow) return
+        if (!view.isAttachedToWindow || view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) {
+            return
+        }
         val loc = IntArray(2)
         view.getLocationOnScreen(loc)
         val centerX = loc[0] + (view.width / 2)
@@ -664,6 +778,7 @@ class AutoClickerOverlayService : Service() {
         width: Int,
         height: Int,
         touchable: Boolean,
+        windowAlpha: Float = 1f,
     ): WindowManager.LayoutParams {
         var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -679,6 +794,7 @@ class AutoClickerOverlayService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            alpha = windowAlpha
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -707,6 +823,9 @@ class AutoClickerOverlayService : Service() {
     private fun removeAllOverlayViews() {
         swipeConnectorView?.let { safeRemoveView(it) }
         swipeConnectorView = null
+        swipeConnectorParams = null
+        lastShownErrorKey = null
+        lastRenderedScriptId = null
         markers.values.forEach { holder ->
             safeRemoveView(holder.startNode.view)
             holder.endNode?.let { safeRemoveView(it.view) }
@@ -719,6 +838,7 @@ class AutoClickerOverlayService : Service() {
         addTapButton = null
         addSwipeButton = null
         removeButton = null
+        saveScriptButton = null
         counterLabel = null
     }
 
@@ -813,6 +933,8 @@ class AutoClickerOverlayService : Service() {
         private const val CHANNEL_ID = "aurorax_autoclicker_overlay"
         private const val NOTIFICATION_ID = 4721
         private const val TARGET_SIZE_DP = 48
+        private const val CONNECTOR_PAUSED_ALPHA = 0.75f
+        private const val MARKER_PAUSED_ALPHA = 0.78f
 
         private val COLOR_BAR_BG = Color.argb(232, 24, 28, 36)
         private val COLOR_BAR_STROKE = Color.argb(90, 255, 255, 255)
@@ -822,6 +944,7 @@ class AutoClickerOverlayService : Service() {
         private val COLOR_PAUSE_BG = Color.rgb(245, 158, 11)
         private val COLOR_ACTION_BG = Color.argb(220, 56, 65, 82)
         private val COLOR_SWIPE_ACTION_BG = Color.rgb(124, 58, 237)
+        private val COLOR_SAVE_ACTION_BG = Color.rgb(16, 185, 129)
         private val COLOR_CLOSE_BG = Color.rgb(220, 53, 69)
         private val COLOR_TARGET_IDLE_FILL = Color.argb(120, 33, 150, 243)
         private val COLOR_TARGET_IDLE_STROKE = Color.rgb(66, 165, 245)

@@ -71,10 +71,10 @@ class AutoClickerDomainTest {
 
     @Test
     fun buildRootTouchCommandFormatsTapAndLongPressSafely() {
-        assertEquals("input touchscreen tap 540 960", buildRootTouchCommand(540, 960, 35L))
-        assertEquals("input touchscreen tap 0 0", buildRootTouchCommand(-5, -10, 35L))
+        assertEquals("/system/bin/input tap 540 960", buildRootTouchCommand(540, 960, 35L))
+        assertEquals("/system/bin/input tap 0 0", buildRootTouchCommand(-5, -10, 35L))
         assertEquals(
-            "input touchscreen swipe 300 400 300 400 180",
+            "/system/bin/input swipe 300 400 300 400 180",
             buildRootTouchCommand(300, 400, 180L),
         )
     }
@@ -91,11 +91,11 @@ class AutoClickerDomainTest {
         assertEquals(AutoClickerSwipePreset.CUSTOM, AutoClickerSwipePreset.fromDuration(450L))
 
         assertEquals(
-            "input touchscreen swipe 500 1400 500 600 300",
+            "/system/bin/input swipe 500 1400 500 600 300",
             buildRootSwipeCommand(500, 1400, 500, 600, 300L),
         )
         assertEquals(
-            "input touchscreen swipe 0 0 100 200 80",
+            "/system/bin/input swipe 0 0 100 200 80",
             buildRootSwipeCommand(-20, -10, 100, 200, 10L),
         )
     }
@@ -117,5 +117,53 @@ class AutoClickerDomainTest {
         val swipeDown = togglePointType(tapNearTop, screenHeight = 2400, defaultSwipeOffsetPx = 400)
         assertEquals(AutoClickerTargetType.SWIPE, swipeDown.type)
         assertEquals(520, swipeDown.endY)
+    }
+
+    @Test
+    fun upsertScriptCreatesUpdatesAndSerializesStore() {
+        val targetApp = AutoClickerTargetApp(packageName = "com.example.demo", label = "Demo App")
+        val config = AutoClickerConfig(
+            intervalMs = 250L,
+            swipeDurationMs = 400L,
+            points = listOf(
+                ClickPoint(id = 1, x = 300, y = 900, type = AutoClickerTargetType.TAP),
+                ClickPoint(id = 2, x = 540, y = 1600, type = AutoClickerTargetType.SWIPE, endX = 540, endY = 600),
+            ),
+        )
+
+        assertEquals("Demo App #1", buildDefaultScriptName("Demo App", 1))
+        assertEquals("Script #2", buildDefaultScriptName(null, 2))
+
+        val (firstList, saved1) = upsertAutoClickerScript(
+            existingScripts = emptyList(),
+            name = "My Script",
+            targetApp = targetApp,
+            config = config,
+            newId = "id-1",
+            nowMillis = 1000L,
+        )
+        assertEquals(1, firstList.size)
+        assertEquals("id-1", saved1.id)
+        assertEquals("My Script", saved1.name)
+
+        // Updating with the same name (case-insensitive) preserves the existing ID and updates config.
+        val updatedConfig = config.copy(intervalMs = 500L)
+        val (secondList, saved2) = upsertAutoClickerScript(
+            existingScripts = firstList,
+            name = "my script",
+            targetApp = targetApp,
+            config = updatedConfig,
+            newId = "id-2",
+            nowMillis = 2000L,
+        )
+        assertEquals(1, secondList.size)
+        assertEquals("id-1", saved2.id)
+        assertEquals(500L, saved2.config.intervalMs)
+
+        val store = AutoClickerScriptStore(scripts = secondList, lastLoadedScriptId = saved2.id)
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val encoded = json.encodeToString(AutoClickerScriptStore.serializer(), store)
+        val decoded = json.decodeFromString(AutoClickerScriptStore.serializer(), encoded)
+        assertEquals(store, decoded)
     }
 }

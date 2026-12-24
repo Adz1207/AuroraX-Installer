@@ -5,21 +5,33 @@ package com.rosan.installer.framework.autoclicker
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
+import android.util.DisplayMetrics
+import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import com.rosan.installer.domain.autoclicker.AutoClickerController
 import com.rosan.installer.domain.autoclicker.AutoClickerDefaults
 import com.rosan.installer.domain.autoclicker.AutoClickerError
+import com.rosan.installer.domain.autoclicker.AutoClickerScript
+import com.rosan.installer.domain.autoclicker.AutoClickerScriptRepository
+import com.rosan.installer.domain.autoclicker.AutoClickerScriptStore
 import com.rosan.installer.domain.autoclicker.AutoClickerState
+import com.rosan.installer.domain.autoclicker.AutoClickerTargetApp
 import com.rosan.installer.domain.autoclicker.AutoClickerTargetType
 import com.rosan.installer.domain.autoclicker.ClickPoint
 import com.rosan.installer.domain.autoclicker.applyCoordinateJitter
+import com.rosan.installer.domain.autoclicker.buildDefaultScriptName
 import com.rosan.installer.domain.autoclicker.nextPointIndex
 import com.rosan.installer.domain.autoclicker.sanitizeIntervalMs
 import com.rosan.installer.domain.autoclicker.sanitizeMaxClicks
 import com.rosan.installer.domain.autoclicker.sanitizeSwipeDurationMs
 import com.rosan.installer.domain.autoclicker.shouldContinueClicking
 import com.rosan.installer.domain.autoclicker.togglePointType
+import com.rosan.installer.domain.autoclicker.upsertAutoClickerScript
+import com.rosan.installer.domain.settings.provider.SystemAppProvider
+import java.util.UUID
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,11 +43,35 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
+
+internal fun getRealDisplaySize(context: Context): Pair<Int, Int> {
+    val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+    if (wm != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = wm.maximumWindowMetrics.bounds
+            if (bounds.width() > 0 && bounds.height() > 0) {
+                return bounds.width() to bounds.height()
+            }
+        } else {
+            val realMetrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            wm.defaultDisplay?.getRealMetrics(realMetrics)
+            if (realMetrics.widthPixels > 0 && realMetrics.heightPixels > 0) {
+                return realMetrics.widthPixels to realMetrics.heightPixels
+            }
+        }
+    }
+    val fallback = context.resources.displayMetrics
+    return fallback.widthPixels to fallback.heightPixels
+}
 
 class AutoClickerControllerImpl(
     private val context: Context,
     private val appScope: CoroutineScope,
+    private val scriptRepository: AutoClickerScriptRepository,
+    private val systemAppProvider: SystemAppProvider,
 ) : AutoClickerController {
     private val executor = RootTouchExecutor()
     private val mutableState = MutableStateFlow(
@@ -47,28 +83,45 @@ class AutoClickerControllerImpl(
 
     private var clickJob: Job? = null
 
+    init {
+        val _ = appScope.launch(Dispatchers.IO) {
+            val store = scriptRepository.loadStore()
+            val lastScript = store.lastLoadedScriptId?.let { id ->
+                store.scripts.firstOrNull { it.id == id }
+            }
+            mutableState.update { current ->
+                if (lastScript != null && current.config.points.isEmpty() && !current.isOverlayActive) {
+                    current.copy(
+                        savedScripts = store.scripts,
+                        activeScriptId = lastScript.id,
+                        config = lastScript.config,
+                        selectedApp = lastScript.targetApp ?: current.selectedApp,
+                    )
+                } else {
+                    current.copy(savedScripts = store.scripts)
+                }
+            }
+        }
+    }
+
     override suspend fun refreshEnvironment(probeRoot: Boolean) {
         val canDraw = Settings.canDrawOverlays(context)
         mutableState.update {
+            val cleared = canDraw && it.lastError == AutoClickerError.OVERLAY_PERMISSION_DENIED
             it.copy(
                 hasOverlayPermission = canDraw,
-                lastError = if (canDraw && it.lastError == AutoClickerError.OVERLAY_PERMISSION_DENIED) {
-                    null
-                } else {
-                    it.lastError
-                },
+                lastError = if (cleared) null else it.lastError,
+                lastErrorDetail = if (cleared) null else it.lastErrorDetail,
             )
         }
         if (probeRoot) {
             val rootOk = executor.probeRoot()
             mutableState.update {
+                val cleared = rootOk && it.lastError == AutoClickerError.ROOT_PERMISSION_DENIED
                 it.copy(
                     isRootAvailable = rootOk,
-                    lastError = if (rootOk && it.lastError == AutoClickerError.ROOT_PERMISSION_DENIED) {
-                        null
-                    } else {
-                        it.lastError
-                    },
+                    lastError = if (cleared) null else it.lastError,
+                    lastErrorDetail = if (cleared) null else it.lastErrorDetail,
                 )
             }
         }
@@ -89,8 +142,8 @@ class AutoClickerControllerImpl(
     }
 
     override fun setInitialTargetType(type: AutoClickerTargetType) {
-        val metrics = context.resources.displayMetrics
-        val defaultSwipeOffset = (metrics.heightPixels * 0.24f).toInt().coerceAtLeast(160)
+        val (_, screenHeight) = getRealDisplaySize(context)
+        val defaultSwipeOffset = (screenHeight * 0.24f).toInt().coerceAtLeast(160)
         mutableState.update { current ->
             val updatedPoints = if (!current.isRunning && current.config.points.size == 1) {
                 val first = current.config.points.first()
@@ -98,7 +151,7 @@ class AutoClickerControllerImpl(
                     listOf(
                         togglePointType(
                             point = first,
-                            screenHeight = metrics.heightPixels,
+                            screenHeight = screenHeight,
                             defaultSwipeOffsetPx = defaultSwipeOffset,
                         ),
                     )
@@ -171,15 +224,15 @@ class AutoClickerControllerImpl(
     }
 
     override fun togglePointType(id: Int) {
-        val metrics = context.resources.displayMetrics
-        val defaultSwipeOffset = (metrics.heightPixels * 0.24f).toInt().coerceAtLeast(160)
+        val (_, screenHeight) = getRealDisplaySize(context)
+        val defaultSwipeOffset = (screenHeight * 0.24f).toInt().coerceAtLeast(160)
         mutableState.update { current ->
             if (current.isRunning) return@update current
             val updated = current.config.points.map { point ->
                 if (point.id == id) {
                     togglePointType(
                         point = point,
-                        screenHeight = metrics.heightPixels,
+                        screenHeight = screenHeight,
                         defaultSwipeOffsetPx = defaultSwipeOffset,
                     )
                 } else {
@@ -238,6 +291,7 @@ class AutoClickerControllerImpl(
                 it.copy(
                     hasOverlayPermission = false,
                     lastError = AutoClickerError.OVERLAY_PERMISSION_DENIED,
+                    lastErrorDetail = null,
                 )
             }
             return false
@@ -246,6 +300,7 @@ class AutoClickerControllerImpl(
             it.copy(
                 hasOverlayPermission = true,
                 lastError = null,
+                lastErrorDetail = null,
             )
         }
         val intent = Intent(context, AutoClickerOverlayService::class.java).apply {
@@ -268,7 +323,12 @@ class AutoClickerControllerImpl(
         if (clickJob?.isActive == true) return
         val current = mutableState.value
         if (current.config.points.isEmpty()) {
-            mutableState.update { it.copy(lastError = AutoClickerError.NO_POINTS) }
+            mutableState.update {
+                it.copy(
+                    lastError = AutoClickerError.NO_POINTS,
+                    lastErrorDetail = null,
+                )
+            }
             return
         }
 
@@ -278,33 +338,34 @@ class AutoClickerControllerImpl(
                 clickCount = 0L,
                 activePointIndex = -1,
                 lastError = null,
+                lastErrorDetail = null,
             )
         }
 
         clickJob = appScope.launch(Dispatchers.IO) {
             try {
                 if (!executor.openSession()) {
-                    mutableState.update {
-                        it.copy(
-                            isRunning = false,
-                            isRootAvailable = false,
-                            activePointIndex = -1,
-                            lastError = AutoClickerError.ROOT_PERMISSION_DENIED,
-                        )
+                    if (isActive && mutableState.value.isRunning) {
+                        mutableState.update {
+                            it.copy(
+                                isRunning = false,
+                                isRootAvailable = false,
+                                activePointIndex = -1,
+                                lastError = AutoClickerError.ROOT_PERMISSION_DENIED,
+                                lastErrorDetail = null,
+                            )
+                        }
                     }
                     return@launch
                 }
 
                 mutableState.update { it.copy(isRootAvailable = true) }
 
-                // Give the overlay window a short moment to apply FLAG_NOT_TOUCHABLE before the first tap.
+                // Give WindowManager time to hide marker/connector surfaces so Android 12+ does not drop touches.
                 delay(PRE_START_SETTLE_MS)
 
                 var pointIdx = -1
                 var completed = 0L
-                val metrics = context.resources.displayMetrics
-                val screenWidth = metrics.widthPixels
-                val screenHeight = metrics.heightPixels
 
                 while (isActive) {
                     val snapshot = mutableState.value
@@ -313,12 +374,14 @@ class AutoClickerControllerImpl(
                     if (!snapshot.isRunning || points.isEmpty()) break
                     if (!shouldContinueClicking(completed, config.maxClicks)) break
 
+                    val (screenWidth, screenHeight) = getRealDisplaySize(context)
+
                     pointIdx = nextPointIndex(pointIdx, points.size)
                     val target = points[pointIdx]
                     mutableState.update { it.copy(activePointIndex = pointIdx) }
 
                     val tapStart = System.currentTimeMillis()
-                    val dispatched = when (target.type) {
+                    val result = when (target.type) {
                         AutoClickerTargetType.TAP -> {
                             val (tapX, tapY) = applyCoordinateJitter(
                                 x = target.x,
@@ -361,12 +424,14 @@ class AutoClickerControllerImpl(
                             )
                         }
                     }
-                    if (!dispatched) {
+                    if (!isActive || !mutableState.value.isRunning) break
+                    if (!result.success) {
                         mutableState.update {
                             it.copy(
                                 isRunning = false,
                                 activePointIndex = -1,
                                 lastError = AutoClickerError.ROOT_SHELL_FAILED,
+                                lastErrorDetail = result.errorDetail,
                             )
                         }
                         break
@@ -386,7 +451,10 @@ class AutoClickerControllerImpl(
             } catch (e: Exception) {
                 Timber.e(e, "Unexpected error in Root AutoClicker loop")
                 mutableState.update {
-                    it.copy(lastError = AutoClickerError.ROOT_SHELL_FAILED)
+                    it.copy(
+                        lastError = AutoClickerError.ROOT_SHELL_FAILED,
+                        lastErrorDetail = e.message,
+                    )
                 }
             } finally {
                 executor.closeSession()
@@ -401,14 +469,18 @@ class AutoClickerControllerImpl(
     }
 
     override fun stopClicking() {
-        clickJob?.cancel()
+        val activeJob = clickJob
         clickJob = null
-        executor.closeSession()
         mutableState.update {
             it.copy(
                 isRunning = false,
                 activePointIndex = -1,
             )
+        }
+        activeJob?.cancel()
+        executor.abortSession()
+        if (activeJob == null) {
+            val _ = appScope.launch(Dispatchers.IO) { executor.closeSession() }
         }
     }
 
@@ -421,7 +493,147 @@ class AutoClickerControllerImpl(
     }
 
     override fun clearError() {
-        mutableState.update { it.copy(lastError = null) }
+        mutableState.update { it.copy(lastError = null, lastErrorDetail = null) }
+    }
+
+    override fun selectTargetApp(app: AutoClickerTargetApp?) {
+        mutableState.update { it.copy(selectedApp = app) }
+    }
+
+    override fun launchSelectedApp(): Boolean {
+        val pkg = mutableState.value.selectedApp?.packageName ?: return false
+        return try {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            } ?: return false
+            context.startActivity(launchIntent)
+            true
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to launch target app: $pkg")
+            false
+        }
+    }
+
+    override suspend fun loadUserApps(): List<AutoClickerTargetApp> = withContext(Dispatchers.IO) {
+        val pm = context.packageManager
+        val selfPkg = context.packageName
+        systemAppProvider.getInstalledApps()
+            .asSequence()
+            .filter { app ->
+                !app.isSystemApp &&
+                    app.packageName != selfPkg &&
+                    pm.getLaunchIntentForPackage(app.packageName) != null
+            }
+            .map { app ->
+                AutoClickerTargetApp(
+                    packageName = app.packageName,
+                    label = app.label.ifBlank { app.packageName },
+                )
+            }
+            .sortedBy { it.label.lowercase() }
+            .toList()
+    }
+
+    override fun saveCurrentScript(name: String): AutoClickerScript? {
+        val current = mutableState.value
+        val effectivePoints = if (current.config.points.isNotEmpty()) {
+            current.config.points
+        } else {
+            val (screenWidth, screenHeight) = getRealDisplaySize(context)
+            val cx = (screenWidth / 2).coerceAtLeast(1)
+            if (current.config.initialTargetType == AutoClickerTargetType.SWIPE) {
+                val startY = (screenHeight * 0.62f).roundToInt().coerceAtLeast(1)
+                val endY = (screenHeight * 0.34f).roundToInt().coerceAtLeast(1)
+                listOf(
+                    ClickPoint(
+                        id = 1,
+                        x = cx,
+                        y = startY,
+                        type = AutoClickerTargetType.SWIPE,
+                        endX = cx,
+                        endY = endY,
+                    ),
+                )
+            } else {
+                listOf(
+                    ClickPoint(
+                        id = 1,
+                        x = cx,
+                        y = (screenHeight / 2).coerceAtLeast(1),
+                        type = AutoClickerTargetType.TAP,
+                    ),
+                )
+            }
+        }
+        val effectiveConfig = current.config.copy(points = effectivePoints)
+        val (updatedScripts, saved) = upsertAutoClickerScript(
+            existingScripts = current.savedScripts,
+            name = name,
+            targetApp = current.selectedApp,
+            config = effectiveConfig,
+            newId = UUID.randomUUID().toString(),
+            nowMillis = System.currentTimeMillis(),
+        )
+        mutableState.update {
+            it.copy(
+                config = effectiveConfig,
+                savedScripts = updatedScripts,
+                activeScriptId = saved.id,
+            )
+        }
+        persistStoreAsync(AutoClickerScriptStore(scripts = updatedScripts, lastLoadedScriptId = saved.id))
+        return saved
+    }
+
+    override fun quickSaveCurrentScript(): AutoClickerScript? {
+        val current = mutableState.value
+        val suggestedName = current.activeScript?.name
+            ?: buildDefaultScriptName(current.selectedApp?.label, current.savedScripts.size + 1)
+        return saveCurrentScript(suggestedName)
+    }
+
+    override fun loadScript(scriptId: String): Boolean {
+        val current = mutableState.value
+        val targetScript = current.savedScripts.firstOrNull { it.id == scriptId } ?: return false
+        if (current.isRunning) {
+            stopClicking()
+        }
+        mutableState.update { state ->
+            state.copy(
+                config = targetScript.config,
+                activeScriptId = targetScript.id,
+                selectedApp = targetScript.targetApp ?: state.selectedApp,
+                clickCount = 0L,
+                activePointIndex = -1,
+                lastError = null,
+                lastErrorDetail = null,
+            )
+        }
+        persistStoreAsync(
+            AutoClickerScriptStore(
+                scripts = mutableState.value.savedScripts,
+                lastLoadedScriptId = targetScript.id,
+            ),
+        )
+        return true
+    }
+
+    override fun deleteScript(scriptId: String) {
+        val updated = mutableState.value.savedScripts.filterNot { it.id == scriptId }
+        val nextActiveId = mutableState.value.activeScriptId?.takeIf { it != scriptId }
+        mutableState.update {
+            it.copy(
+                savedScripts = updated,
+                activeScriptId = nextActiveId,
+            )
+        }
+        persistStoreAsync(AutoClickerScriptStore(scripts = updated, lastLoadedScriptId = nextActiveId))
+    }
+
+    private fun persistStoreAsync(store: AutoClickerScriptStore) {
+        val _ = appScope.launch(Dispatchers.IO) {
+            scriptRepository.saveStore(store)
+        }
     }
 
     internal fun onOverlayStarted() {
@@ -434,9 +646,8 @@ class AutoClickerControllerImpl(
     }
 
     internal fun onOverlayStopped() {
-        clickJob?.cancel()
+        val activeJob = clickJob
         clickJob = null
-        executor.closeSession()
         mutableState.update {
             it.copy(
                 isOverlayActive = false,
@@ -444,10 +655,15 @@ class AutoClickerControllerImpl(
                 activePointIndex = -1,
             )
         }
+        activeJob?.cancel()
+        executor.abortSession()
+        if (activeJob == null) {
+            val _ = appScope.launch(Dispatchers.IO) { executor.closeSession() }
+        }
     }
 
     companion object {
-        private const val PRE_START_SETTLE_MS = 120L
+        private const val PRE_START_SETTLE_MS = 180L
         private const val MIN_LOOP_BREATHER_MS = 15L
     }
 }

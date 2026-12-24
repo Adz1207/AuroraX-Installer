@@ -4,6 +4,7 @@
 package com.rosan.installer.domain.autoclicker
 
 import kotlin.random.Random
+import kotlinx.serialization.Serializable
 
 object AutoClickerDefaults {
     const val MIN_INTERVAL_MS: Long = 50L
@@ -16,6 +17,7 @@ object AutoClickerDefaults {
     const val MAX_JITTER_PX: Int = 24
     const val DEFAULT_PRESS_DURATION_MS: Long = 35L
     const val MAX_POINTS: Int = 10
+    const val MAX_SAVED_SCRIPTS: Int = 30
 }
 
 enum class AutoClickerSpeedPreset(val intervalMs: Long) {
@@ -52,11 +54,13 @@ enum class AutoClickerSwipePreset(val durationMs: Long) {
     }
 }
 
+@Serializable
 enum class AutoClickerTargetType {
     TAP,
     SWIPE,
 }
 
+@Serializable
 data class ClickPoint(
     val id: Int,
     val x: Int,
@@ -66,6 +70,7 @@ data class ClickPoint(
     val endY: Int = y,
 )
 
+@Serializable
 data class AutoClickerConfig(
     val intervalMs: Long = AutoClickerDefaults.DEFAULT_INTERVAL_MS,
     val swipeDurationMs: Long = AutoClickerDefaults.DEFAULT_SWIPE_DURATION_MS,
@@ -75,6 +80,27 @@ data class AutoClickerConfig(
     val maxClicks: Int = 0, // 0 = unlimited
     val pressDurationMs: Long = AutoClickerDefaults.DEFAULT_PRESS_DURATION_MS,
     val points: List<ClickPoint> = emptyList(),
+)
+
+@Serializable
+data class AutoClickerTargetApp(
+    val packageName: String,
+    val label: String,
+)
+
+@Serializable
+data class AutoClickerScript(
+    val id: String,
+    val name: String,
+    val targetApp: AutoClickerTargetApp? = null,
+    val config: AutoClickerConfig = AutoClickerConfig(),
+    val updatedAtMillis: Long = 0L,
+)
+
+@Serializable
+data class AutoClickerScriptStore(
+    val scripts: List<AutoClickerScript> = emptyList(),
+    val lastLoadedScriptId: String? = null,
 )
 
 enum class AutoClickerError {
@@ -91,14 +117,21 @@ data class AutoClickerState(
     val isRootAvailable: Boolean? = null,
     val clickCount: Long = 0L,
     val activePointIndex: Int = -1,
+    val selectedApp: AutoClickerTargetApp? = null,
     val config: AutoClickerConfig = AutoClickerConfig(),
+    val savedScripts: List<AutoClickerScript> = emptyList(),
+    val activeScriptId: String? = null,
     val lastError: AutoClickerError? = null,
+    val lastErrorDetail: String? = null,
 ) {
     val speedPreset: AutoClickerSpeedPreset
         get() = AutoClickerSpeedPreset.fromInterval(config.intervalMs)
 
     val swipePreset: AutoClickerSwipePreset
         get() = AutoClickerSwipePreset.fromDuration(config.swipeDurationMs)
+
+    val activeScript: AutoClickerScript?
+        get() = savedScripts.firstOrNull { it.id == activeScriptId }
 }
 
 fun sanitizeIntervalMs(intervalMs: Long): Long =
@@ -170,9 +203,9 @@ fun buildRootTouchCommand(x: Int, y: Int, pressDurationMs: Long = AutoClickerDef
     val safeY = y.coerceAtLeast(0)
     return if (pressDurationMs > 50L) {
         val safeDuration = pressDurationMs.coerceIn(51L, 5000L)
-        "input touchscreen swipe $safeX $safeY $safeX $safeY $safeDuration"
+        "/system/bin/input swipe $safeX $safeY $safeX $safeY $safeDuration"
     } else {
-        "input touchscreen tap $safeX $safeY"
+        "/system/bin/input tap $safeX $safeY"
     }
 }
 
@@ -188,5 +221,39 @@ fun buildRootSwipeCommand(
     val ex = endX.coerceAtLeast(0)
     val ey = endY.coerceAtLeast(0)
     val safeDuration = sanitizeSwipeDurationMs(durationMs)
-    return "input touchscreen swipe $sx $sy $ex $ey $safeDuration"
+    return "/system/bin/input swipe $sx $sy $ex $ey $safeDuration"
+}
+
+fun buildDefaultScriptName(targetAppLabel: String?, nextIndex: Int): String {
+    val cleanLabel = targetAppLabel?.trim().orEmpty()
+    val safeIndex = nextIndex.coerceAtLeast(1)
+    return if (cleanLabel.isNotEmpty()) {
+        "$cleanLabel #$safeIndex"
+    } else {
+        "Script #$safeIndex"
+    }
+}
+
+fun upsertAutoClickerScript(
+    existingScripts: List<AutoClickerScript>,
+    name: String,
+    targetApp: AutoClickerTargetApp?,
+    config: AutoClickerConfig,
+    newId: String,
+    nowMillis: Long,
+): Pair<List<AutoClickerScript>, AutoClickerScript> {
+    val normalizedName = name.trim().ifEmpty {
+        buildDefaultScriptName(targetApp?.label, existingScripts.size + 1)
+    }
+    val match = existingScripts.firstOrNull { it.name.equals(normalizedName, ignoreCase = true) }
+    val saved = AutoClickerScript(
+        id = match?.id ?: newId,
+        name = normalizedName,
+        targetApp = targetApp,
+        config = config.copy(points = config.points.take(AutoClickerDefaults.MAX_POINTS)),
+        updatedAtMillis = nowMillis,
+    )
+    val remaining = existingScripts.filterNot { it.id == saved.id }
+    val updatedList = (listOf(saved) + remaining).take(AutoClickerDefaults.MAX_SAVED_SCRIPTS)
+    return updatedList to saved
 }

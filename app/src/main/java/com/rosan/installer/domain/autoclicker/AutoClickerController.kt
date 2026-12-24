@@ -44,4 +44,18 @@ interface AutoClickerController {
     fun toggleClicking()
 
     fun clearError()
+
+    fun selectTargetApp(app: AutoClickerTargetApp?)
+
+    fun launchSelectedApp(): Boolean
+
+    suspend fun loadUserApps(): List<AutoClickerTargetApp>
+
+    fun saveCurrentScript(name: String): AutoClickerScript?
+
+    fun quickSaveCurrentScript(): AutoClickerScript?
+
+    fun loadScript(scriptId: String): Boolean
+
+    fun deleteScript(scriptId: String)
 }
