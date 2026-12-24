@@ -69,6 +69,7 @@ data class ClickPoint(
 data class AutoClickerConfig(
     val intervalMs: Long = AutoClickerDefaults.DEFAULT_INTERVAL_MS,
     val swipeDurationMs: Long = AutoClickerDefaults.DEFAULT_SWIPE_DURATION_MS,
+    val initialTargetType: AutoClickerTargetType = AutoClickerTargetType.TAP,
     val jitterEnabled: Boolean = true,
     val jitterPx: Int = AutoClickerDefaults.DEFAULT_JITTER_PX,
     val maxClicks: Int = 0, // 0 = unlimited
@@ -114,6 +115,35 @@ fun shouldContinueClicking(completedClicks: Long, maxClicks: Int): Boolean =
 fun nextPointIndex(currentIndex: Int, pointCount: Int): Int {
     if (pointCount <= 0) return -1
     return (currentIndex + 1) % pointCount
+}
+
+fun togglePointType(
+    point: ClickPoint,
+    screenHeight: Int,
+    defaultSwipeOffsetPx: Int,
+): ClickPoint = when (point.type) {
+    AutoClickerTargetType.TAP -> {
+        val offset = defaultSwipeOffsetPx.coerceAtLeast(48)
+        val margin = 96
+        val maxY = (screenHeight - margin).coerceAtLeast(margin)
+        val candidateUp = point.y - offset
+        val endY = if (candidateUp >= margin) {
+            candidateUp
+        } else {
+            (point.y + offset).coerceAtMost(maxY)
+        }
+        point.copy(
+            type = AutoClickerTargetType.SWIPE,
+            endX = point.x,
+            endY = endY,
+        )
+    }
+
+    AutoClickerTargetType.SWIPE -> point.copy(
+        type = AutoClickerTargetType.TAP,
+        endX = point.x,
+        endY = point.y,
+    )
 }
 
 fun applyCoordinateJitter(

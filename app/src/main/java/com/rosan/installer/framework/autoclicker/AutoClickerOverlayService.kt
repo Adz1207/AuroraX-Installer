@@ -24,6 +24,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -173,12 +174,25 @@ class AutoClickerOverlayService : Service() {
     }
 
     private fun ensureInitialPoint() {
-        if (controller.state.value.config.points.isEmpty()) {
+        val currentConfig = controller.state.value.config
+        if (currentConfig.points.isEmpty()) {
             val metrics = resources.displayMetrics
-            controller.addPoint(
-                x = metrics.widthPixels / 2,
-                y = metrics.heightPixels / 2,
-            )
+            if (currentConfig.initialTargetType == AutoClickerTargetType.SWIPE) {
+                val cx = (metrics.widthPixels / 2).coerceIn(dp(64), metrics.widthPixels - dp(64))
+                val startY = ((metrics.heightPixels * 0.62f).roundToInt()).coerceIn(dp(120), metrics.heightPixels - dp(96))
+                val endY = ((metrics.heightPixels * 0.34f).roundToInt()).coerceIn(dp(96), metrics.heightPixels - dp(120))
+                controller.addSwipePoint(
+                    startX = cx,
+                    startY = startY,
+                    endX = cx,
+                    endY = endY,
+                )
+            } else {
+                controller.addPoint(
+                    x = metrics.widthPixels / 2,
+                    y = metrics.heightPixels / 2,
+                )
+            }
         }
     }
 
@@ -542,6 +556,8 @@ class AutoClickerOverlayService : Service() {
         var startY = 0
         var downRawX = 0f
         var downRawY = 0f
+        var isDragging = false
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
 
         marker.setOnTouchListener { v, event ->
             if (controller.state.value.isRunning) return@setOnTouchListener false
@@ -551,13 +567,17 @@ class AutoClickerOverlayService : Service() {
                     startY = params.y
                     downRawX = event.rawX
                     downRawY = event.rawY
+                    isDragging = false
                     true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - downRawX).roundToInt()
                     val dy = (event.rawY - downRawY).roundToInt()
-                    if (abs(dx) > 1 || abs(dy) > 1) {
+                    if (!isDragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                        isDragging = true
+                    }
+                    if (isDragging) {
                         params.x = startX + dx
                         params.y = startY + dy
                         safeUpdateViewLayout(v, params)
@@ -568,8 +588,19 @@ class AutoClickerOverlayService : Service() {
                     true
                 }
 
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    reportMarkerCenter(pointId, v, isSwipeEnd)
+                MotionEvent.ACTION_UP -> {
+                    if (isDragging) {
+                        reportMarkerCenter(pointId, v, isSwipeEnd)
+                    } else {
+                        controller.togglePointType(pointId)
+                    }
+                    true
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+                    if (isDragging) {
+                        reportMarkerCenter(pointId, v, isSwipeEnd)
+                    }
                     true
                 }
 

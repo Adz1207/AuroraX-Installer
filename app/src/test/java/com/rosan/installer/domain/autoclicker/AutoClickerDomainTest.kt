@@ -99,4 +99,23 @@ class AutoClickerDomainTest {
             buildRootSwipeCommand(-20, -10, 100, 200, 10L),
         )
     }
+
+    @Test
+    fun togglePointTypeSwitchesBetweenTapAndSwipeWithinBounds() {
+        val tapCenter = ClickPoint(id = 1, x = 540, y = 1000, type = AutoClickerTargetType.TAP)
+        val swipeUp = togglePointType(tapCenter, screenHeight = 2400, defaultSwipeOffsetPx = 400)
+        assertEquals(AutoClickerTargetType.SWIPE, swipeUp.type)
+        assertEquals(540, swipeUp.endX)
+        assertEquals(600, swipeUp.endY)
+
+        val reverted = togglePointType(swipeUp, screenHeight = 2400, defaultSwipeOffsetPx = 400)
+        assertEquals(AutoClickerTargetType.TAP, reverted.type)
+        assertEquals(540, reverted.endX)
+        assertEquals(1000, reverted.endY)
+
+        val tapNearTop = ClickPoint(id = 1, x = 540, y = 120, type = AutoClickerTargetType.TAP)
+        val swipeDown = togglePointType(tapNearTop, screenHeight = 2400, defaultSwipeOffsetPx = 400)
+        assertEquals(AutoClickerTargetType.SWIPE, swipeDown.type)
+        assertEquals(520, swipeDown.endY)
+    }
 }

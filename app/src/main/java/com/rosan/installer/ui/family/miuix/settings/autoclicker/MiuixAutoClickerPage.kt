@@ -37,6 +37,7 @@ import com.rosan.installer.domain.autoclicker.AutoClickerDefaults
 import com.rosan.installer.domain.autoclicker.AutoClickerError
 import com.rosan.installer.domain.autoclicker.AutoClickerSpeedPreset
 import com.rosan.installer.domain.autoclicker.AutoClickerSwipePreset
+import com.rosan.installer.domain.autoclicker.AutoClickerTargetType
 import com.rosan.installer.ui.family.md3.settings.autoclicker.openOverlayPermissionSettings
 import com.rosan.installer.ui.family.miuix.widgets.InstallerMiuixTopAppBar
 import com.rosan.installer.ui.family.miuix.widgets.installerMiuixTopBarScroll
@@ -258,6 +259,46 @@ fun MiuixAutoClickerPage(
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            Text(
+                                text = stringResource(R.string.autoclicker_initial_mode_label),
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.Medium,
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                TextButton(
+                                    modifier = Modifier.weight(1f),
+                                    text = stringResource(R.string.autoclicker_mode_tap),
+                                    colors = if (uiState.config.initialTargetType == AutoClickerTargetType.TAP) {
+                                        ButtonDefaults.textButtonColorsPrimary()
+                                    } else {
+                                        ButtonDefaults.textButtonColors()
+                                    },
+                                    onClick = {
+                                        viewModel.dispatch(
+                                            AutoClickerAction.SelectInitialTargetType(AutoClickerTargetType.TAP),
+                                        )
+                                    },
+                                )
+                                TextButton(
+                                    modifier = Modifier.weight(1f),
+                                    text = stringResource(R.string.autoclicker_mode_swipe),
+                                    colors = if (uiState.config.initialTargetType == AutoClickerTargetType.SWIPE) {
+                                        ButtonDefaults.textButtonColorsPrimary()
+                                    } else {
+                                        ButtonDefaults.textButtonColors()
+                                    },
+                                    onClick = {
+                                        viewModel.dispatch(
+                                            AutoClickerAction.SelectInitialTargetType(AutoClickerTargetType.SWIPE),
+                                        )
+                                    },
+                                )
+                            }
+
                             Text(
                                 text = stringResource(R.string.autoclicker_interval_label, uiState.config.intervalMs),
                                 style = MiuixTheme.textStyles.body2,

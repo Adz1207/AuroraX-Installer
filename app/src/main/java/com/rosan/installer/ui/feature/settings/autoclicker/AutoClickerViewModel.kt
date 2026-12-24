@@ -8,11 +8,14 @@ import com.rosan.installer.domain.autoclicker.AutoClickerController
 import com.rosan.installer.domain.autoclicker.AutoClickerSpeedPreset
 import com.rosan.installer.domain.autoclicker.AutoClickerState
 import com.rosan.installer.domain.autoclicker.AutoClickerSwipePreset
+import com.rosan.installer.domain.autoclicker.AutoClickerTargetType
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 sealed interface AutoClickerAction {
     data class RefreshEnvironment(val probeRoot: Boolean = true) : AutoClickerAction
+
+    data class SelectInitialTargetType(val type: AutoClickerTargetType) : AutoClickerAction
 
     data class SelectSpeedPreset(val preset: AutoClickerSpeedPreset) : AutoClickerAction
 
@@ -52,6 +55,10 @@ class AutoClickerViewModel(
                 viewModelScope.launch {
                     controller.refreshEnvironment(probeRoot = action.probeRoot)
                 }
+            }
+
+            is AutoClickerAction.SelectInitialTargetType -> {
+                controller.setInitialTargetType(action.type)
             }
 
             is AutoClickerAction.SelectSpeedPreset -> {

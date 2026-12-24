@@ -1033,6 +1033,9 @@
     <string name="autoclicker_req_overlay_ready">Izin sudah aktif</string>
     <string name="autoclicker_req_overlay_missing">Diperlukan untuk menampilkan titik target dan panel kontrol</string>
     <string name="autoclicker_settings_title">Pengaturan Cepat</string>
+    <string name="autoclicker_initial_mode_label">Mode target awal (#1)</string>
+    <string name="autoclicker_mode_tap">Tap</string>
+    <string name="autoclicker_mode_swipe">Swipe</string>
     <string name="autoclicker_interval_label">Jeda aksi: %1$d ms</string>
     <string name="autoclicker_swipe_duration_label">Durasi swipe: %1$d ms</string>
     <string name="autoclicker_preset_fast">Cepat</string>
@@ -1044,7 +1047,7 @@
     <string name="autoclicker_jitter_title">Acak Posisi Sedikit (±4 px)</string>
     <string name="autoclicker_jitter_desc">Geser koordinat tap &amp; swipe sedikit secara acak agar lebih natural</string>
     <string name="autoclicker_guide_title">Cara Pakai (3 Langkah)</string>
-    <string name="autoclicker_guide_steps">1. Tekan Tampilkan Overlay Kontrol untuk memunculkan titik 1 dan panel samping.\n2. Geser lingkaran ke tombol tujuan. Pakai + untuk Tap, ↗ untuk Swipe (geser A → B), atau − untuk hapus target terakhir.\n3. Tekan ▶ untuk mulai otomatis via Root, dan tekan ⏸ atau ✕ kapan saja untuk berhenti.</string>
+    <string name="autoclicker_guide_steps">1. Pilih mode target awal (#1: Tap atau Swipe), lalu tekan Tampilkan Overlay Kontrol.\n2. Geser lingkaran ke posisi tujuan, atau ketuk 1x lingkaran mana saja (termasuk #1) saat jeda untuk mengubah Tap ⇄ Swipe. Pakai + / ↗ / − untuk tambah atau hapus target.\n3. Tekan ▶ untuk mulai otomatis via Root, dan tekan ⏸ atau ✕ kapan saja untuk berhenti.</string>
     <string name="autoclicker_notification_title">AuroraX Auto Clicker</string>
     <string name="autoclicker_notification_desc">Overlay sentuh Root aktif (tanpa Layanan Aksesibilitas)</string>
     <string name="autoclicker_error_overlay">Aktifkan izin Tampilkan di atas aplikasi lain terlebih dahulu.</string>

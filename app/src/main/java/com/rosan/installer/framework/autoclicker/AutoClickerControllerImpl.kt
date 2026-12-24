@@ -19,6 +19,7 @@ import com.rosan.installer.domain.autoclicker.sanitizeIntervalMs
 import com.rosan.installer.domain.autoclicker.sanitizeMaxClicks
 import com.rosan.installer.domain.autoclicker.sanitizeSwipeDurationMs
 import com.rosan.installer.domain.autoclicker.shouldContinueClicking
+import com.rosan.installer.domain.autoclicker.togglePointType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +88,35 @@ class AutoClickerControllerImpl(
         }
     }
 
+    override fun setInitialTargetType(type: AutoClickerTargetType) {
+        val metrics = context.resources.displayMetrics
+        val defaultSwipeOffset = (metrics.heightPixels * 0.24f).toInt().coerceAtLeast(160)
+        mutableState.update { current ->
+            val updatedPoints = if (!current.isRunning && current.config.points.size == 1) {
+                val first = current.config.points.first()
+                if (first.type != type) {
+                    listOf(
+                        togglePointType(
+                            point = first,
+                            screenHeight = metrics.heightPixels,
+                            defaultSwipeOffsetPx = defaultSwipeOffset,
+                        ),
+                    )
+                } else {
+                    current.config.points
+                }
+            } else {
+                current.config.points
+            }
+            current.copy(
+                config = current.config.copy(
+                    initialTargetType = type,
+                    points = updatedPoints,
+                ),
+            )
+        }
+    }
+
     override fun setJitterEnabled(enabled: Boolean) {
         mutableState.update {
             it.copy(config = it.config.copy(jitterEnabled = enabled))
@@ -137,6 +167,32 @@ class AutoClickerControllerImpl(
                 endY = endY,
             )
             current.copy(config = current.config.copy(points = updated))
+        }
+    }
+
+    override fun togglePointType(id: Int) {
+        val metrics = context.resources.displayMetrics
+        val defaultSwipeOffset = (metrics.heightPixels * 0.24f).toInt().coerceAtLeast(160)
+        mutableState.update { current ->
+            if (current.isRunning) return@update current
+            val updated = current.config.points.map { point ->
+                if (point.id == id) {
+                    togglePointType(
+                        point = point,
+                        screenHeight = metrics.heightPixels,
+                        defaultSwipeOffsetPx = defaultSwipeOffset,
+                    )
+                } else {
+                    point
+                }
+            }
+            val firstType = updated.firstOrNull()?.type ?: current.config.initialTargetType
+            current.copy(
+                config = current.config.copy(
+                    initialTargetType = if (updated.size == 1) firstType else current.config.initialTargetType,
+                    points = updated,
+                ),
+            )
         }
     }
 

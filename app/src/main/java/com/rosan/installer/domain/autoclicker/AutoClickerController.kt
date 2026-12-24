@@ -13,6 +13,8 @@ interface AutoClickerController {
 
     fun updateSwipeDuration(durationMs: Long)
 
+    fun setInitialTargetType(type: AutoClickerTargetType)
+
     fun setJitterEnabled(enabled: Boolean)
 
     fun updateMaxClicks(maxClicks: Int)
@@ -22,6 +24,8 @@ interface AutoClickerController {
     fun addPoint(x: Int, y: Int)
 
     fun addSwipePoint(startX: Int, startY: Int, endX: Int, endY: Int)
+
+    fun togglePointType(id: Int)
 
     fun removeLastPoint()
 

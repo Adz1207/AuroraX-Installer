@@ -56,6 +56,7 @@ import com.rosan.installer.domain.autoclicker.AutoClickerDefaults
 import com.rosan.installer.domain.autoclicker.AutoClickerError
 import com.rosan.installer.domain.autoclicker.AutoClickerSpeedPreset
 import com.rosan.installer.domain.autoclicker.AutoClickerSwipePreset
+import com.rosan.installer.domain.autoclicker.AutoClickerTargetType
 import com.rosan.installer.ui.core.icons.AppIcons
 import com.rosan.installer.ui.feature.settings.autoclicker.AutoClickerAction
 import com.rosan.installer.ui.feature.settings.autoclicker.AutoClickerViewModel
@@ -147,12 +148,14 @@ fun AutoClickerPage(
 
             item {
                 SpeedSettingsCard(
+                    initialTargetType = uiState.config.initialTargetType,
                     intervalMs = uiState.config.intervalMs,
                     activePreset = uiState.speedPreset,
                     swipeDurationMs = uiState.config.swipeDurationMs,
                     activeSwipePreset = uiState.swipePreset,
                     maxClicks = uiState.config.maxClicks,
                     jitterEnabled = uiState.config.jitterEnabled,
+                    onSelectInitialTargetType = { viewModel.dispatch(AutoClickerAction.SelectInitialTargetType(it)) },
                     onSelectPreset = { viewModel.dispatch(AutoClickerAction.SelectSpeedPreset(it)) },
                     onStepInterval = { delta ->
                         viewModel.dispatch(
@@ -434,12 +437,14 @@ private fun EnvironmentStatusCard(
 
 @Composable
 private fun SpeedSettingsCard(
+    initialTargetType: AutoClickerTargetType,
     intervalMs: Long,
     activePreset: AutoClickerSpeedPreset,
     swipeDurationMs: Long,
     activeSwipePreset: AutoClickerSwipePreset,
     maxClicks: Int,
     jitterEnabled: Boolean,
+    onSelectInitialTargetType: (AutoClickerTargetType) -> Unit,
     onSelectPreset: (AutoClickerSpeedPreset) -> Unit,
     onStepInterval: (Long) -> Unit,
     onSelectSwipePreset: (AutoClickerSwipePreset) -> Unit,
@@ -462,6 +467,29 @@ private fun SpeedSettingsCard(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
+
+            Text(
+                text = stringResource(R.string.autoclicker_initial_mode_label),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = initialTargetType == AutoClickerTargetType.TAP,
+                    onClick = { onSelectInitialTargetType(AutoClickerTargetType.TAP) },
+                    label = { Text(stringResource(R.string.autoclicker_mode_tap)) },
+                    modifier = Modifier.weight(1f),
+                )
+                FilterChip(
+                    selected = initialTargetType == AutoClickerTargetType.SWIPE,
+                    onClick = { onSelectInitialTargetType(AutoClickerTargetType.SWIPE) },
+                    label = { Text(stringResource(R.string.autoclicker_mode_swipe)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
 
             Text(
                 text = stringResource(R.string.autoclicker_interval_label, intervalMs),

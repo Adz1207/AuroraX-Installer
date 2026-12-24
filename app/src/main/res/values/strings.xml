@@ -1083,6 +1083,9 @@
     <string name="autoclicker_req_overlay_ready">Permission granted</string>
     <string name="autoclicker_req_overlay_missing">Required to show floating targets and play/pause bar</string>
     <string name="autoclicker_settings_title">Quick Settings</string>
+    <string name="autoclicker_initial_mode_label">First target (#1) mode</string>
+    <string name="autoclicker_mode_tap">Tap</string>
+    <string name="autoclicker_mode_swipe">Swipe</string>
     <string name="autoclicker_interval_label">Action interval: %1$d ms</string>
     <string name="autoclicker_swipe_duration_label">Swipe duration: %1$d ms</string>
     <string name="autoclicker_preset_fast">Fast</string>
@@ -1094,7 +1097,7 @@
     <string name="autoclicker_jitter_title">Slight Random Offset (±4 px)</string>
     <string name="autoclicker_jitter_desc">Slightly varies tap &amp; swipe coordinates for more natural touches</string>
     <string name="autoclicker_guide_title">Quick 3-Step Guide</string>
-    <string name="autoclicker_guide_steps">1. Tap Show Floating Controls to display target 1 and the side bar.\n2. Drag target circles onto buttons. Use + to add a Tap, ↗ to add a Swipe (drag A → B), or − to remove the last item.\n3. Press ▶ to start root automation and ⏸ or ✕ anytime to stop.</string>
+    <string name="autoclicker_guide_steps">1. Choose First target (#1) mode (Tap or Swipe), then tap Show Floating Controls.\n2. Drag target circles to position them, or tap any target circle once (including #1) while paused to switch Tap ⇄ Swipe. Use + / ↗ / − to add or remove targets.\n3. Press ▶ to start root automation and ⏸ or ✕ anytime to stop.</string>
     <string name="autoclicker_notification_title">AuroraX Auto Clicker</string>
     <string name="autoclicker_notification_desc">Root touch overlay is active (no Accessibility Service)</string>
     <string name="autoclicker_error_overlay">Please allow Display over other apps first.</string>
