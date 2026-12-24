@@ -1045,11 +1045,11 @@
     <string name="aurora_community_desc">Join the official AuroraX Module community channel</string>
     <string name="aurora_gate_checking">Verifying AuroraX Module access…</string>
     <string name="aurora_gate_title">AuroraX Module Users Only</string>
-    <string name="aurora_gate_subtitle">AuroraX Installer requires both an active root module (zygisk_lsposed or vector) and com.aurora.maps to be installed and enabled.</string>
-    <string name="aurora_gate_req_root_title">Root Module (zygisk_lsposed / vector)</string>
+    <string name="aurora_gate_subtitle">AuroraX Installer requires both an active root module (zygisk_lsposed or zygisk_vector) and com.aurora.maps to be installed and enabled.</string>
+    <string name="aurora_gate_req_root_title">Root Module (zygisk_lsposed / zygisk_vector)</string>
     <string name="aurora_gate_root_active">Active: %1$s</string>
     <string name="aurora_gate_root_denied">Root permission not granted — allow Superuser access and tap Check Again</string>
-    <string name="aurora_gate_root_missing">Not active in /data/adb/modules/ (ensure zygisk_lsposed or vector is enabled)</string>
+    <string name="aurora_gate_root_missing">Not active in /data/adb/modules/ (ensure zygisk_lsposed or zygisk_vector is enabled)</string>
     <string name="aurora_gate_req_pkg_title">Aurora Module (com.aurora.maps)</string>
     <string name="aurora_gate_pkg_active">Installed and active</string>
     <string name="aurora_gate_pkg_disabled">Installed but currently disabled — please enable com.aurora.maps</string>

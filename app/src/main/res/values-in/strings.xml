@@ -995,11 +995,11 @@
     <string name="aurora_community_desc">Wajib join channel resmi Modul Aurora di Telegram</string>
     <string name="aurora_gate_checking">Memverifikasi akses Modul AuroraX…</string>
     <string name="aurora_gate_title">Khusus Pengguna Modul AuroraX</string>
-    <string name="aurora_gate_subtitle">AuroraX Installer hanya dapat digunakan jika modul root (zygisk_lsposed atau vector) dan aplikasi com.aurora.maps keduanya aktif di perangkat ini.</string>
-    <string name="aurora_gate_req_root_title">Modul Root (zygisk_lsposed / vector)</string>
+    <string name="aurora_gate_subtitle">AuroraX Installer hanya dapat digunakan jika modul root (zygisk_lsposed atau zygisk_vector) dan aplikasi com.aurora.maps keduanya aktif di perangkat ini.</string>
+    <string name="aurora_gate_req_root_title">Modul Root (zygisk_lsposed / zygisk_vector)</string>
     <string name="aurora_gate_root_active">Aktif: %1$s</string>
     <string name="aurora_gate_root_denied">Izin root belum diberikan — izinkan akses Superuser lalu tekan Cek Ulang</string>
-    <string name="aurora_gate_root_missing">Tidak aktif di /data/adb/modules/ (pastikan zygisk_lsposed atau vector aktif)</string>
+    <string name="aurora_gate_root_missing">Tidak aktif di /data/adb/modules/ (pastikan zygisk_lsposed atau zygisk_vector aktif)</string>
     <string name="aurora_gate_req_pkg_title">Modul Aurora (com.aurora.maps)</string>
     <string name="aurora_gate_pkg_active">Terpasang dan aktif</string>
     <string name="aurora_gate_pkg_disabled">Terpasang tapi sedang dinonaktifkan — aktifkan com.aurora.maps terlebih dahulu</string>

@@ -5,7 +5,7 @@ package com.rosan.installer.domain.aurora
 import kotlinx.coroutines.flow.StateFlow
 
 object AuroraAccessConfig {
-    val REQUIRED_ROOT_MODULES: List<String> = listOf("zygisk_lsposed", "vector")
+    val REQUIRED_ROOT_MODULES: List<String> = listOf("zygisk_lsposed", "zygisk_vector")
     const val REQUIRED_AURORA_PACKAGE: String = "com.aurora.maps"
     const val AURORA_TELEGRAM_URL: String = "https://t.me/Auroramodule"
     const val AURORA_TELEGRAM_HANDLE: String = "@Auroramodule"

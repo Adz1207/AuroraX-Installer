@@ -28,7 +28,7 @@ class AuroraAccessVerifierTest {
     @Test
     fun authorizedWhenVectorAndAuroraMapsActive() {
         val snapshot = AuroraAccessSnapshot(
-            activeRootModules = listOf("vector"),
+            activeRootModules = listOf("zygisk_vector"),
             isAuroraPackageInstalled = true,
             isAuroraPackageEnabled = true,
             rootAccessGranted = true,
@@ -52,7 +52,7 @@ class AuroraAccessVerifierTest {
     @Test
     fun deniedWhenRootModuleActiveButAuroraMapsDisabled() {
         val snapshot = AuroraAccessSnapshot(
-            activeRootModules = listOf("vector"),
+            activeRootModules = listOf("zygisk_vector"),
             isAuroraPackageInstalled = true,
             isAuroraPackageEnabled = false,
             rootAccessGranted = true,
@@ -92,12 +92,12 @@ class AuroraAccessVerifierTest {
     fun parseRootProbeOutputHandlesVectorAndDisabledPackage() {
         val raw = """
             AURORA_ROOT_OK
-            AURORA_MOD:vector
+            AURORA_MOD:zygisk_vector
             AURORA_PKG:DISABLED
         """.trimIndent()
         val parsed = AuroraAccessVerifierImpl.parseRootProbeOutput(raw)
         assertTrue(parsed.rootGranted)
-        assertEquals(listOf("vector"), parsed.activeModules)
+        assertEquals(listOf("zygisk_vector"), parsed.activeModules)
         assertTrue(parsed.pkgInstalled)
         assertFalse(parsed.pkgEnabled)
     }
@@ -113,7 +113,7 @@ class AuroraAccessVerifierTest {
 
     @Test
     fun configConstantsMatchAuroraRequirements() {
-        assertEquals(listOf("zygisk_lsposed", "vector"), AuroraAccessConfig.REQUIRED_ROOT_MODULES)
+        assertEquals(listOf("zygisk_lsposed", "zygisk_vector"), AuroraAccessConfig.REQUIRED_ROOT_MODULES)
         assertEquals("com.aurora.maps", AuroraAccessConfig.REQUIRED_AURORA_PACKAGE)
         assertEquals("https://t.me/Auroramodule", AuroraAccessConfig.AURORA_TELEGRAM_URL)
     }
