@@ -8,6 +8,7 @@ import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,10 +63,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosan.installer.R
 import com.rosan.installer.domain.aurora.catalog.AuroraCatalogErrorType
 import com.rosan.installer.domain.aurora.catalog.AuroraDownloadState
+import com.rosan.installer.domain.aurora.catalog.DeviceEnvironmentSnapshot
 import com.rosan.installer.domain.aurora.catalog.ModuleCompatibilityStatus
+import com.rosan.installer.domain.aurora.catalog.RootModuleCompatibilityTier
+import com.rosan.installer.domain.aurora.catalog.RootModuleInstallStatus
 import com.rosan.installer.domain.aurora.catalog.SignatureVerificationStatus
 import com.rosan.installer.domain.aurora.catalog.TargetCompatibilityStatus
 import com.rosan.installer.domain.settings.model.config.Authorizer
+import com.rosan.installer.domain.settings.model.preferences.RootMode
 import com.rosan.installer.ui.core.icons.AppIcons
 import com.rosan.installer.ui.family.md3.widget.setting.AppExpressiveBackButton
 import com.rosan.installer.ui.feature.settings.home.catalog.AuroraCatalogAction
@@ -73,6 +78,7 @@ import com.rosan.installer.ui.feature.settings.home.catalog.AuroraCatalogEvent
 import com.rosan.installer.ui.feature.settings.home.catalog.AuroraCatalogInstallLauncher
 import com.rosan.installer.ui.feature.settings.home.catalog.AuroraCatalogViewModel
 import com.rosan.installer.ui.feature.settings.home.catalog.AuroraModuleUiItem
+import com.rosan.installer.ui.feature.settings.home.catalog.AuroraRootModuleUiItem
 import com.rosan.installer.ui.feature.settings.home.catalog.AuroraTargetUiItem
 import com.rosan.installer.ui.feature.settings.home.catalog.formatCatalogByteSize
 import com.rosan.installer.ui.md3.theme.getMaterial3AppBarColor
@@ -363,6 +369,71 @@ fun AuroraCatalogPage(
                             viewModel.dispatch(
                                 AuroraCatalogAction.SaveReadyFile(
                                     itemId = targetItem.entry.id,
+                                    filePath = filePath,
+                                    fileName = fileName,
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+
+            if (uiState.rootModuleItems.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    SectionLabel(title = stringResource(R.string.aurora_catalog_section_root_modules))
+                }
+                item(key = "device_environment_summary") {
+                    DeviceEnvironmentCard(
+                        env = uiState.deviceEnvironment,
+                        canDirectFlashZip = uiState.canDirectFlashZip,
+                        onOpenLabSettings = { navigator.push(Route.Lab) },
+                    )
+                }
+                items(
+                    items = uiState.rootModuleItems,
+                    key = { "root_module_${it.entry.id}" },
+                ) { rootModuleItem ->
+                    val fileKey = rootModuleItem.entry.moduleId.ifBlank { rootModuleItem.entry.id }
+                    RootModuleCatalogCard(
+                        item = rootModuleItem,
+                        canDirectFlashZip = uiState.canDirectFlashZip,
+                        onDownloadAndFlash = {
+                            viewModel.dispatch(
+                                AuroraCatalogAction.DownloadAndInstall(
+                                    itemId = rootModuleItem.entry.id,
+                                    downloadUrl = rootModuleItem.entry.downloadUrl,
+                                    packageName = fileKey,
+                                    versionName = rootModuleItem.entry.versionName,
+                                    format = rootModuleItem.entry.format,
+                                    sha256 = rootModuleItem.entry.sha256,
+                                ),
+                            )
+                        },
+                        onDownloadAndSave = {
+                            viewModel.dispatch(
+                                AuroraCatalogAction.DownloadAndSave(
+                                    itemId = rootModuleItem.entry.id,
+                                    downloadUrl = rootModuleItem.entry.downloadUrl,
+                                    packageName = fileKey,
+                                    versionName = rootModuleItem.entry.versionName,
+                                    format = rootModuleItem.entry.format,
+                                    sha256 = rootModuleItem.entry.sha256,
+                                ),
+                            )
+                        },
+                        onCancelDownload = {
+                            viewModel.dispatch(AuroraCatalogAction.CancelDownload(rootModuleItem.entry.id))
+                        },
+                        onFlashReady = { filePath ->
+                            viewModel.dispatch(
+                                AuroraCatalogAction.InstallReadyFile(filePath, rootModuleItem.entry.format),
+                            )
+                        },
+                        onSaveReady = { filePath, fileName ->
+                            viewModel.dispatch(
+                                AuroraCatalogAction.SaveReadyFile(
+                                    itemId = rootModuleItem.entry.id,
                                     filePath = filePath,
                                     fileName = fileName,
                                 ),
@@ -915,11 +986,298 @@ private fun VersionSummaryBlock(
 }
 
 @Composable
+private fun DeviceEnvironmentCard(
+    env: DeviceEnvironmentSnapshot,
+    canDirectFlashZip: Boolean,
+    onOpenLabSettings: () -> Unit,
+) {
+    val rootLabel = when (env.rootMode) {
+        RootMode.Magisk -> "Magisk"
+        RootMode.KernelSU -> "KernelSU"
+        RootMode.APatch -> "APatch"
+        RootMode.None -> stringResource(R.string.aurora_catalog_env_root_none)
+    }
+    val abiText = env.primaryAbi.ifBlank { "-" }
+    val androidText = if (env.androidSdk > 0) {
+        "Android ${env.androidRelease.ifBlank { "?" }} (API ${env.androidSdk})"
+    } else {
+        "-"
+    }
+
+    ElevatedCard(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+        ),
+        shape = RoundedCornerShape(18.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.aurora_catalog_env_card_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                StatusPill(
+                    text = "${stringResource(R.string.aurora_catalog_env_root_label)}: $rootLabel",
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                )
+                StatusPill(
+                    text = "${stringResource(R.string.aurora_catalog_env_abi_label)}: $abiText",
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                )
+                StatusPill(
+                    text = "${stringResource(R.string.aurora_catalog_env_android_label)}: $androidText",
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                text = stringResource(
+                    if (canDirectFlashZip) {
+                        R.string.aurora_catalog_zip_flash_ready_hint
+                    } else {
+                        R.string.aurora_catalog_zip_save_only_hint
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            if (!canDirectFlashZip && env.rootMode != RootMode.None) {
+                OutlinedButton(
+                    onClick = onOpenLabSettings,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text(stringResource(R.string.aurora_catalog_open_lab_settings))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RootModuleCatalogCard(
+    item: AuroraRootModuleUiItem,
+    canDirectFlashZip: Boolean,
+    onDownloadAndFlash: () -> Unit,
+    onDownloadAndSave: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onFlashReady: (String) -> Unit,
+    onSaveReady: (String, String) -> Unit,
+) {
+    val entry = item.entry
+    val (compatText, compatBg, compatFg) = when (item.compatibility) {
+        RootModuleCompatibilityTier.RECOMMENDED -> Triple(
+            stringResource(R.string.aurora_catalog_root_mod_recommended),
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+
+        RootModuleCompatibilityTier.COMPATIBLE -> Triple(
+            stringResource(R.string.aurora_catalog_root_mod_compatible),
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+
+        RootModuleCompatibilityTier.INCOMPATIBLE_ABI -> Triple(
+            stringResource(R.string.aurora_catalog_root_mod_incompatible_abi),
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+        )
+
+        RootModuleCompatibilityTier.INCOMPATIBLE_ROOT -> Triple(
+            stringResource(R.string.aurora_catalog_root_mod_incompatible_root),
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+
+        RootModuleCompatibilityTier.INCOMPATIBLE_SDK -> Triple(
+            stringResource(R.string.aurora_catalog_root_mod_incompatible_sdk),
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+        )
+    }
+
+    val isIncompatible = item.compatibility != RootModuleCompatibilityTier.RECOMMENDED &&
+        item.compatibility != RootModuleCompatibilityTier.COMPATIBLE
+
+    ElevatedCard(
+        colors = CardDefaults.cardColors(
+            containerColor = if (isIncompatible) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surfaceBright
+            },
+        ),
+        shape = RoundedCornerShape(20.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = entry.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (entry.moduleId.isNotBlank()) {
+                        Text(
+                            text = entry.moduleId,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                StatusPill(
+                    text = compatText,
+                    containerColor = compatBg,
+                    contentColor = compatFg,
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                StatusPill(
+                    text = entry.format.uppercase(Locale.ROOT),
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                if (entry.category.isNotBlank()) {
+                    StatusPill(
+                        text = entry.category.replaceFirstChar { it.titlecase(Locale.ROOT) },
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+                val sizeLabel = formatCatalogByteSize(entry.sizeBytes)
+                if (sizeLabel.isNotEmpty()) {
+                    StatusPill(
+                        text = sizeLabel,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                when (item.installStatus) {
+                    RootModuleInstallStatus.INSTALLED -> StatusPill(
+                        text = stringResource(R.string.aurora_catalog_status_installed),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+
+                    RootModuleInstallStatus.UPDATE_AVAILABLE -> StatusPill(
+                        text = stringResource(R.string.aurora_catalog_status_update_available),
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+
+                    RootModuleInstallStatus.NOT_INSTALLED -> Unit
+                }
+            }
+
+            val installedText = item.installedInfo?.let { info ->
+                val ver = info.versionName.orEmpty().ifBlank { "?" }
+                if (info.versionCode != null) {
+                    stringResource(R.string.aurora_catalog_version_pair, ver, info.versionCode)
+                } else {
+                    ver
+                }
+            } ?: stringResource(R.string.aurora_catalog_status_not_installed)
+            val catalogVerText = if (entry.versionCode > 0L) {
+                stringResource(R.string.aurora_catalog_version_pair, entry.versionName, entry.versionCode)
+            } else {
+                entry.versionName
+            }
+            VersionSummaryBlock(
+                installedText = installedText,
+                catalogLabel = stringResource(R.string.aurora_catalog_available_version),
+                catalogText = catalogVerText,
+            )
+
+            val universalLabel = stringResource(R.string.aurora_catalog_universal)
+            val rootsSummary = entry.supportedRootModes.takeIf { it.isNotEmpty() }
+                ?.joinToString(", ") { it.replaceFirstChar { c -> c.titlecase(Locale.ROOT) } }
+                ?: universalLabel
+            val abisSummary = entry.supportedAbis.takeIf { it.isNotEmpty() }
+                ?.joinToString(", ")
+                ?: universalLabel
+            Text(
+                text = "${stringResource(R.string.aurora_catalog_root_mod_support_roots)}: $rootsSummary · " +
+                    "${stringResource(R.string.aurora_catalog_root_mod_support_abis)}: $abisSummary",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (entry.note.isNotBlank()) {
+                Text(
+                    text = entry.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            val primaryLabel = when {
+                canDirectFlashZip && item.downloadState is AuroraDownloadState.Ready ->
+                    stringResource(R.string.aurora_catalog_action_flash_now)
+
+                canDirectFlashZip ->
+                    stringResource(R.string.aurora_catalog_action_download_flash)
+
+                else -> stringResource(R.string.aurora_catalog_action_download_zip)
+            }
+
+            CatalogDownloadActionArea(
+                downloadState = item.downloadState,
+                primaryLabel = primaryLabel,
+                isHighlightPrimary = item.compatibility == RootModuleCompatibilityTier.RECOMMENDED,
+                isErrorHighlight = false,
+                allowDirectInstall = canDirectFlashZip,
+                saveLabelResId = R.string.aurora_catalog_action_save_zip,
+                onDownloadAndInstall = onDownloadAndFlash,
+                onDownloadAndSave = onDownloadAndSave,
+                onCancelDownload = onCancelDownload,
+                onInstallReady = onFlashReady,
+                onSaveReady = onSaveReady,
+            )
+        }
+    }
+}
+
+@Composable
 private fun CatalogDownloadActionArea(
     downloadState: AuroraDownloadState,
     primaryLabel: String,
     isHighlightPrimary: Boolean,
     isErrorHighlight: Boolean = false,
+    allowDirectInstall: Boolean = true,
+    saveLabelResId: Int = R.string.aurora_catalog_action_save_apk,
     onDownloadAndInstall: () -> Unit,
     onDownloadAndSave: () -> Unit,
     onCancelDownload: () -> Unit,
@@ -988,27 +1346,51 @@ private fun CatalogDownloadActionArea(
         }
 
         is AuroraDownloadState.Ready -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = { onInstallReady(downloadState.filePath) },
-                    modifier = Modifier.weight(1f),
-                    colors = if (isErrorHighlight) {
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        )
-                    } else {
-                        ButtonDefaults.buttonColors()
-                    },
+            if (allowDirectInstall) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(text = primaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Button(
+                        onClick = { onInstallReady(downloadState.filePath) },
+                        modifier = Modifier.weight(1f),
+                        colors = if (isErrorHighlight) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            )
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
+                    ) {
+                        Text(text = primaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = { onSaveReady(downloadState.filePath, downloadState.fileName) },
+                        enabled = !downloadState.savedToDownloads,
+                    ) {
+                        Icon(
+                            imageVector = if (downloadState.savedToDownloads) AppIcons.Check else AppIcons.Save,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (downloadState.savedToDownloads) {
+                                    R.string.aurora_catalog_action_saved
+                                } else {
+                                    saveLabelResId
+                                },
+                            ),
+                        )
+                    }
                 }
-                OutlinedButton(
+            } else {
+                Button(
                     onClick = { onSaveReady(downloadState.filePath, downloadState.fileName) },
                     enabled = !downloadState.savedToDownloads,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(
                         imageVector = if (downloadState.savedToDownloads) AppIcons.Check else AppIcons.Save,
@@ -1021,7 +1403,7 @@ private fun CatalogDownloadActionArea(
                             if (downloadState.savedToDownloads) {
                                 R.string.aurora_catalog_action_saved
                             } else {
-                                R.string.aurora_catalog_action_save_apk
+                                saveLabelResId
                             },
                         ),
                     )
@@ -1037,16 +1419,80 @@ private fun CatalogDownloadActionArea(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
+                if (allowDirectInstall) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = onDownloadAndInstall,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(text = stringResource(R.string.retry), maxLines = 1)
+                        }
+                        OutlinedButton(onClick = onDownloadAndSave) {
+                            Icon(
+                                imageVector = AppIcons.Save,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(saveLabelResId))
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = onDownloadAndSave,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = stringResource(R.string.retry), maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        AuroraDownloadState.Idle -> {
+            if (allowDirectInstall) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
-                        onClick = onDownloadAndInstall,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(text = stringResource(R.string.retry), maxLines = 1)
+                    if (isHighlightPrimary) {
+                        Button(
+                            onClick = onDownloadAndInstall,
+                            modifier = Modifier.weight(1f),
+                            colors = if (isErrorHighlight) {
+                                ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError,
+                                )
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = primaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    } else {
+                        FilledTonalButton(
+                            onClick = onDownloadAndInstall,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = primaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
+
                     OutlinedButton(onClick = onDownloadAndSave) {
                         Icon(
                             imageVector = AppIcons.Save,
@@ -1054,29 +1500,14 @@ private fun CatalogDownloadActionArea(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.aurora_catalog_action_save_apk))
+                        Text(stringResource(saveLabelResId))
                     }
                 }
-            }
-        }
-
-        AuroraDownloadState.Idle -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            } else {
                 if (isHighlightPrimary) {
                     Button(
-                        onClick = onDownloadAndInstall,
-                        modifier = Modifier.weight(1f),
-                        colors = if (isErrorHighlight) {
-                            ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError,
-                            )
-                        } else {
-                            ButtonDefaults.buttonColors()
-                        },
+                        onClick = onDownloadAndSave,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(
                             imageVector = AppIcons.Download,
@@ -1088,8 +1519,8 @@ private fun CatalogDownloadActionArea(
                     }
                 } else {
                     FilledTonalButton(
-                        onClick = onDownloadAndInstall,
-                        modifier = Modifier.weight(1f),
+                        onClick = onDownloadAndSave,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(
                             imageVector = AppIcons.Download,
@@ -1099,16 +1530,6 @@ private fun CatalogDownloadActionArea(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(text = primaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                }
-
-                OutlinedButton(onClick = onDownloadAndSave) {
-                    Icon(
-                        imageVector = AppIcons.Save,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.aurora_catalog_action_save_apk))
                 }
             }
         }

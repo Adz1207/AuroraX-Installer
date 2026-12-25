@@ -3,6 +3,7 @@
 package com.rosan.installer.domain.aurora.catalog
 
 import com.rosan.installer.domain.settings.model.preferences.GithubUpdateChannel
+import com.rosan.installer.domain.settings.model.preferences.RootMode
 import com.rosan.installer.ui.feature.settings.home.catalog.formatCatalogByteSize
 import java.io.File
 import kotlin.test.Test
@@ -159,6 +160,8 @@ class AuroraCatalogPolicyTest {
         assertTrue(module.packageName.isNotBlank())
         assertTrue(parsed.targets.isNotEmpty())
         assertTrue(parsed.targets.all { it.maxSupportedVersionCode > 0L && it.downloadUrl.isNotBlank() })
+        assertTrue(parsed.rootModules.isNotEmpty())
+        assertTrue(parsed.rootModules.all { it.id.isNotBlank() && it.downloadUrl.isNotBlank() && it.format == "zip" })
     }
 
     @Test
@@ -207,6 +210,124 @@ class AuroraCatalogPolicyTest {
                 officialCert,
                 InstalledPackageStatus(isInstalled = true, versionCode = 1L, signingCertSha256s = emptySet()),
             ),
+        )
+    }
+
+    @Test
+    fun evaluateRootModuleCompatibilityRecommendsMatchingRootAndAbi() {
+        val ksuArm64Env = DeviceEnvironmentSnapshot(
+            rootMode = RootMode.KernelSU,
+            primaryAbi = "arm64-v8a",
+            supportedAbis = listOf("arm64-v8a", "armeabi-v7a"),
+            androidSdk = 35,
+            androidRelease = "15",
+        )
+        val magiskArm32Env = DeviceEnvironmentSnapshot(
+            rootMode = RootMode.Magisk,
+            primaryAbi = "armeabi-v7a",
+            supportedAbis = listOf("armeabi-v7a"),
+            androidSdk = 31,
+            androidRelease = "12",
+        )
+
+        val zygiskNext = AuroraCatalogRootModule(
+            id = "zygisk-next",
+            moduleId = "zygisksu",
+            name = "Zygisk Next",
+            category = "zygisk",
+            versionName = "1.2.9",
+            versionCode = 530L,
+            format = "zip",
+            downloadUrl = "https://dl.getauroramodule.my.id/modules/zygisk-next.zip",
+            supportedRootModes = listOf("kernelsu", "apatch", "magisk"),
+            recommendedRootModes = listOf("ksu", "apatch"),
+            supportedAbis = listOf("arm64-v8a"),
+            minAndroidSdk = 29,
+        )
+        val apatchOnly = AuroraCatalogRootModule(
+            id = "apatch-mod",
+            moduleId = "apatch_mod",
+            name = "APatch Helper",
+            versionName = "1.0.0",
+            downloadUrl = "https://dl.getauroramodule.my.id/modules/apatch.zip",
+            supportedRootModes = listOf("apatch"),
+        )
+        val android16Only = AuroraCatalogRootModule(
+            id = "a16-mod",
+            moduleId = "a16_mod",
+            name = "A16 Only",
+            versionName = "1.0.0",
+            downloadUrl = "https://dl.getauroramodule.my.id/modules/a16.zip",
+            minAndroidSdk = 36,
+        )
+
+        assertEquals(
+            RootModuleCompatibilityTier.RECOMMENDED,
+            evaluateRootModuleCompatibility(zygiskNext, ksuArm64Env),
+        )
+        assertEquals(
+            RootModuleCompatibilityTier.INCOMPATIBLE_ABI,
+            evaluateRootModuleCompatibility(zygiskNext, magiskArm32Env),
+        )
+        assertEquals(
+            RootModuleCompatibilityTier.INCOMPATIBLE_ROOT,
+            evaluateRootModuleCompatibility(apatchOnly, ksuArm64Env),
+        )
+        assertEquals(
+            RootModuleCompatibilityTier.INCOMPATIBLE_SDK,
+            evaluateRootModuleCompatibility(android16Only, ksuArm64Env),
+        )
+
+        assertTrue(
+            rootModuleSortPriority(RootModuleCompatibilityTier.RECOMMENDED) <
+                rootModuleSortPriority(RootModuleCompatibilityTier.COMPATIBLE),
+        )
+        assertTrue(
+            rootModuleSortPriority(RootModuleCompatibilityTier.COMPATIBLE) <
+                rootModuleSortPriority(RootModuleCompatibilityTier.INCOMPATIBLE_ABI),
+        )
+    }
+
+    @Test
+    fun evaluateRootModuleInstallStatusAndZipFileName() {
+        val env = DeviceEnvironmentSnapshot(
+            rootMode = RootMode.KernelSU,
+            installedModules = mapOf(
+                "zygisk_vector" to InstalledRootModuleStatus(
+                    id = "zygisk_vector",
+                    versionName = "1.9.2",
+                    versionCode = 7000L,
+                ),
+            ),
+        )
+        val vectorUpdate = AuroraCatalogRootModule(
+            id = "vector",
+            moduleId = "zygisk_vector",
+            name = "Vector",
+            category = "vector",
+            versionName = "1.9.3",
+            versionCode = 7100L,
+            format = "zip",
+            downloadUrl = "https://dl.getauroramodule.my.id/modules/vector.zip",
+        )
+        val vectorSame = vectorUpdate.copy(versionName = "1.9.2", versionCode = 7000L)
+        val lsposedNotInstalled = vectorUpdate.copy(id = "lsposed", moduleId = "zygisk_lsposed", name = "LSPosed")
+
+        assertEquals(
+            RootModuleInstallStatus.UPDATE_AVAILABLE,
+            evaluateRootModuleInstallStatus(vectorUpdate, env).first,
+        )
+        assertEquals(
+            RootModuleInstallStatus.INSTALLED,
+            evaluateRootModuleInstallStatus(vectorSame, env).first,
+        )
+        assertEquals(
+            RootModuleInstallStatus.NOT_INSTALLED,
+            evaluateRootModuleInstallStatus(lsposedNotInstalled, env).first,
+        )
+        assertEquals(
+            "zygisk_vector_v1.9.3.zip",
+            buildDownloadFileName("zygisk_vector", "1.9.3", "zip"),
         )
     }
 }

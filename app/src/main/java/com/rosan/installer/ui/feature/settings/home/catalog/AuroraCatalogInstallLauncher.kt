@@ -20,12 +20,14 @@ object AuroraCatalogInstallLauncher {
         return try {
             val authority = "${context.packageName}.fileprovider"
             val contentUri = FileProvider.getUriForFile(context, authority, file)
-            val mimeType = if (format.equals("apk", ignoreCase = true) ||
-                file.name.endsWith(".apk", ignoreCase = true)
-            ) {
-                "application/vnd.android.package-archive"
-            } else {
-                "application/octet-stream"
+            val mimeType = when {
+                format.equals("apk", ignoreCase = true) || file.name.endsWith(".apk", ignoreCase = true) ->
+                    "application/vnd.android.package-archive"
+
+                format.equals("zip", ignoreCase = true) || file.name.endsWith(".zip", ignoreCase = true) ->
+                    "application/zip"
+
+                else -> "application/octet-stream"
             }
 
             val intent = Intent(context, InstallerActivity::class.java).apply {

@@ -3,6 +3,7 @@
 package com.rosan.installer.domain.aurora.catalog
 
 import com.rosan.installer.domain.settings.model.preferences.GithubUpdateChannel
+import com.rosan.installer.domain.settings.model.preferences.RootMode
 import java.util.Locale
 import kotlinx.serialization.Serializable
 
@@ -43,6 +44,7 @@ data class AuroraCatalog(
     val updatedAt: String = "",
     val module: AuroraCatalogModule? = null,
     val targets: List<AuroraCatalogTarget> = emptyList(),
+    val rootModules: List<AuroraCatalogRootModule> = emptyList(),
 )
 
 @Serializable
@@ -77,6 +79,56 @@ data class AuroraCatalogTarget(
     val signingCertSha256: String? = null,
     val note: String = "",
 )
+
+@Serializable
+data class AuroraCatalogRootModule(
+    val id: String,
+    val moduleId: String = "",
+    val name: String,
+    val category: String = "zygisk",
+    val versionName: String,
+    val versionCode: Long = 0L,
+    val format: String = "zip",
+    val sizeBytes: Long = 0L,
+    val downloadUrl: String,
+    val sha256: String? = null,
+    val supportedRootModes: List<String> = emptyList(),
+    val recommendedRootModes: List<String> = emptyList(),
+    val supportedAbis: List<String> = emptyList(),
+    val minAndroidSdk: Int? = null,
+    val maxAndroidSdk: Int? = null,
+    val note: String = "",
+)
+
+data class InstalledRootModuleStatus(
+    val id: String,
+    val versionName: String? = null,
+    val versionCode: Long? = null,
+    val enabled: Boolean = true,
+)
+
+data class DeviceEnvironmentSnapshot(
+    val rootMode: RootMode = RootMode.None,
+    val primaryAbi: String = "",
+    val supportedAbis: List<String> = emptyList(),
+    val androidSdk: Int = 0,
+    val androidRelease: String = "",
+    val installedModules: Map<String, InstalledRootModuleStatus> = emptyMap(),
+)
+
+enum class RootModuleCompatibilityTier {
+    RECOMMENDED,
+    COMPATIBLE,
+    INCOMPATIBLE_ROOT,
+    INCOMPATIBLE_SDK,
+    INCOMPATIBLE_ABI,
+}
+
+enum class RootModuleInstallStatus {
+    NOT_INSTALLED,
+    UPDATE_AVAILABLE,
+    INSTALLED,
+}
 
 data class InstalledPackageStatus(
     val isInstalled: Boolean,
@@ -170,6 +222,97 @@ fun evaluateTargetStatus(
             TargetCompatibilityStatus.NEEDS_UPDATE
         else -> TargetCompatibilityStatus.COMPATIBLE
     }
+}
+
+fun normalizeRootModeToken(raw: String?): String = when (
+    raw.orEmpty().trim().lowercase(Locale.ROOT).replace("_", "").replace("-", "").replace(" ", "")
+) {
+    "magisk" -> "magisk"
+    "kernelsu", "ksu", "ksunext", "kernelsunext", "sukisu", "sukisuultra" -> "kernelsu"
+    "apatch", "apd" -> "apatch"
+    else -> raw.orEmpty().trim().lowercase(Locale.ROOT)
+}
+
+fun rootModeToToken(rootMode: RootMode): String = when (rootMode) {
+    RootMode.Magisk -> "magisk"
+    RootMode.KernelSU -> "kernelsu"
+    RootMode.APatch -> "apatch"
+    RootMode.None -> ""
+}
+
+fun normalizeAbiToken(raw: String?): String =
+    raw.orEmpty().trim().lowercase(Locale.ROOT)
+
+fun evaluateRootModuleCompatibility(
+    module: AuroraCatalogRootModule,
+    env: DeviceEnvironmentSnapshot,
+): RootModuleCompatibilityTier {
+    val allowedAbis = module.supportedAbis
+        .map { normalizeAbiToken(it) }
+        .filter { it.isNotEmpty() && it != "all" && it != "universal" }
+        .toSet()
+    val deviceAbis = buildSet {
+        normalizeAbiToken(env.primaryAbi).takeIf { it.isNotEmpty() }?.let { val _ = add(it) }
+        env.supportedAbis.map { normalizeAbiToken(it) }.filter { it.isNotEmpty() }.forEach { val _ = add(it) }
+    }
+    if (allowedAbis.isNotEmpty() && deviceAbis.isNotEmpty() && deviceAbis.none { it in allowedAbis }) {
+        return RootModuleCompatibilityTier.INCOMPATIBLE_ABI
+    }
+
+    if (env.androidSdk > 0) {
+        if (module.minAndroidSdk != null && env.androidSdk < module.minAndroidSdk) {
+            return RootModuleCompatibilityTier.INCOMPATIBLE_SDK
+        }
+        if (module.maxAndroidSdk != null && env.androidSdk > module.maxAndroidSdk) {
+            return RootModuleCompatibilityTier.INCOMPATIBLE_SDK
+        }
+    }
+
+    val deviceRootToken = rootModeToToken(env.rootMode)
+    val supportedRoots = module.supportedRootModes
+        .map { normalizeRootModeToken(it) }
+        .filter { it.isNotEmpty() && it != "all" && it != "any" }
+        .toSet()
+    if (deviceRootToken.isNotEmpty() && supportedRoots.isNotEmpty() && deviceRootToken !in supportedRoots) {
+        return RootModuleCompatibilityTier.INCOMPATIBLE_ROOT
+    }
+
+    val recommendedRoots = module.recommendedRootModes
+        .map { normalizeRootModeToken(it) }
+        .filter { it.isNotEmpty() }
+        .toSet()
+    return if (deviceRootToken.isNotEmpty() && deviceRootToken in recommendedRoots) {
+        RootModuleCompatibilityTier.RECOMMENDED
+    } else {
+        RootModuleCompatibilityTier.COMPATIBLE
+    }
+}
+
+fun evaluateRootModuleInstallStatus(
+    module: AuroraCatalogRootModule,
+    env: DeviceEnvironmentSnapshot,
+): Pair<RootModuleInstallStatus, InstalledRootModuleStatus?> {
+    val targetId = module.moduleId.trim().lowercase(Locale.ROOT)
+    if (targetId.isEmpty()) return RootModuleInstallStatus.NOT_INSTALLED to null
+    val installed = env.installedModules.entries
+        .firstOrNull { (key, _) -> key.trim().lowercase(Locale.ROOT) == targetId }
+        ?.value
+        ?: return RootModuleInstallStatus.NOT_INSTALLED to null
+
+    val status = if (module.versionCode > 0L && installed.versionCode != null && installed.versionCode < module.versionCode) {
+        RootModuleInstallStatus.UPDATE_AVAILABLE
+    } else {
+        RootModuleInstallStatus.INSTALLED
+    }
+    return status to installed
+}
+
+fun rootModuleSortPriority(tier: RootModuleCompatibilityTier): Int = when (tier) {
+    RootModuleCompatibilityTier.RECOMMENDED -> 0
+    RootModuleCompatibilityTier.COMPATIBLE -> 1
+    RootModuleCompatibilityTier.INCOMPATIBLE_ROOT -> 2
+    RootModuleCompatibilityTier.INCOMPATIBLE_SDK -> 3
+    RootModuleCompatibilityTier.INCOMPATIBLE_ABI -> 4
 }
 
 fun normalizeSha256Fingerprint(raw: String?): String =

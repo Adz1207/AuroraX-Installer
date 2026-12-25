@@ -1173,4 +1173,26 @@
     <string name="aurora_catalog_signature_mismatch_badge">Non-Original</string>
     <string name="aurora_catalog_signature_alert_title">%1$d installed app(s) do not match the official original signature</string>
     <string name="aurora_catalog_signature_mismatch_desc">Installed APK signature does not match the official release (modified or re-signed APK). Uninstall the existing app first, then install the original package from here.</string>
+    <string name="aurora_catalog_section_root_modules">Root &amp; Zygisk Environment (.zip)</string>
+    <string name="aurora_catalog_env_card_title">Detected Device Environment</string>
+    <string name="aurora_catalog_env_root_label">Root</string>
+    <string name="aurora_catalog_env_root_none">Not detected</string>
+    <string name="aurora_catalog_env_abi_label">ABI</string>
+    <string name="aurora_catalog_env_android_label">OS</string>
+    <string name="aurora_catalog_zip_flash_ready_hint">Module Flash is enabled — .zip modules can be flashed directly via AuroraX or saved to Download/AuroraX/.</string>
+    <string name="aurora_catalog_zip_save_only_hint">ZIP files are saved to Download/AuroraX/ so you can flash them in Magisk, KernelSU, or APatch. Enable Module Flash in Lab to flash directly from AuroraX.</string>
+    <string name="aurora_catalog_open_lab_settings">Open Lab Settings</string>
+    <string name="aurora_catalog_root_mod_recommended">Recommended</string>
+    <string name="aurora_catalog_root_mod_compatible">Compatible</string>
+    <string name="aurora_catalog_root_mod_incompatible_abi">ABI mismatch</string>
+    <string name="aurora_catalog_root_mod_incompatible_root">Root mismatch</string>
+    <string name="aurora_catalog_root_mod_incompatible_sdk">Android mismatch</string>
+    <string name="aurora_catalog_status_installed">Installed</string>
+    <string name="aurora_catalog_root_mod_support_roots">Root</string>
+    <string name="aurora_catalog_root_mod_support_abis">ABI</string>
+    <string name="aurora_catalog_universal">Universal</string>
+    <string name="aurora_catalog_action_download_flash">Download &amp; Flash</string>
+    <string name="aurora_catalog_action_flash_now">Flash Now</string>
+    <string name="aurora_catalog_action_download_zip">Download ZIP</string>
+    <string name="aurora_catalog_action_save_zip">Save ZIP</string>
 </resources>

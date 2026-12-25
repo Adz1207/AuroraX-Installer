@@ -1123,4 +1123,26 @@
     <string name="aurora_catalog_signature_mismatch_badge">Bukan Original</string>
     <string name="aurora_catalog_signature_alert_title">%1$d aplikasi terpasang bukan APK original (signature tidak cocok)</string>
     <string name="aurora_catalog_signature_mismatch_desc">Signature APK yang terpasang tidak cocok dengan rilis original (kemungkinan APK mod/clone/re-sign). Hapus aplikasi lama terlebih dahulu, lalu pasang versi original dari sini.</string>
+    <string name="aurora_catalog_section_root_modules">Lingkungan Root &amp; Zygisk (.zip)</string>
+    <string name="aurora_catalog_env_card_title">Lingkungan Perangkat Terdeteksi</string>
+    <string name="aurora_catalog_env_root_label">Root</string>
+    <string name="aurora_catalog_env_root_none">Tidak terdeteksi</string>
+    <string name="aurora_catalog_env_abi_label">Arsitektur</string>
+    <string name="aurora_catalog_env_android_label">OS</string>
+    <string name="aurora_catalog_zip_flash_ready_hint">Fitur Flash Modul aktif — modul .zip dapat langsung di-flash lewat AuroraX atau disimpan ke Download/AuroraX/.</string>
+    <string name="aurora_catalog_zip_save_only_hint">File .zip disimpan ke Download/AuroraX/ untuk di-flash lewat Magisk, KernelSU, atau APatch. Aktifkan Flash Modul di menu Lab untuk flash langsung dari AuroraX.</string>
+    <string name="aurora_catalog_open_lab_settings">Buka Pengaturan Lab</string>
+    <string name="aurora_catalog_root_mod_recommended">Direkomendasikan</string>
+    <string name="aurora_catalog_root_mod_compatible">Kompatibel</string>
+    <string name="aurora_catalog_root_mod_incompatible_abi">ABI tidak cocok</string>
+    <string name="aurora_catalog_root_mod_incompatible_root">Root tidak cocok</string>
+    <string name="aurora_catalog_root_mod_incompatible_sdk">Android tidak cocok</string>
+    <string name="aurora_catalog_status_installed">Terpasang</string>
+    <string name="aurora_catalog_root_mod_support_roots">Root</string>
+    <string name="aurora_catalog_root_mod_support_abis">ABI</string>
+    <string name="aurora_catalog_universal">Universal</string>
+    <string name="aurora_catalog_action_download_flash">Unduh &amp; Flash</string>
+    <string name="aurora_catalog_action_flash_now">Flash Sekarang</string>
+    <string name="aurora_catalog_action_download_zip">Unduh ZIP</string>
+    <string name="aurora_catalog_action_save_zip">Simpan ZIP</string>
 </resources>

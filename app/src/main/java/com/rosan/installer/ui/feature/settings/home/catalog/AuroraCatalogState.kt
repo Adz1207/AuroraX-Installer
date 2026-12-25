@@ -4,13 +4,19 @@ package com.rosan.installer.ui.feature.settings.home.catalog
 
 import com.rosan.installer.domain.aurora.catalog.AuroraCatalogErrorType
 import com.rosan.installer.domain.aurora.catalog.AuroraCatalogModule
+import com.rosan.installer.domain.aurora.catalog.AuroraCatalogRootModule
 import com.rosan.installer.domain.aurora.catalog.AuroraCatalogTarget
 import com.rosan.installer.domain.aurora.catalog.AuroraDownloadState
+import com.rosan.installer.domain.aurora.catalog.DeviceEnvironmentSnapshot
 import com.rosan.installer.domain.aurora.catalog.InstalledPackageStatus
+import com.rosan.installer.domain.aurora.catalog.InstalledRootModuleStatus
 import com.rosan.installer.domain.aurora.catalog.ModuleCompatibilityStatus
+import com.rosan.installer.domain.aurora.catalog.RootModuleCompatibilityTier
+import com.rosan.installer.domain.aurora.catalog.RootModuleInstallStatus
 import com.rosan.installer.domain.aurora.catalog.SignatureVerificationStatus
 import com.rosan.installer.domain.aurora.catalog.TargetCompatibilityStatus
 import com.rosan.installer.domain.settings.model.config.Authorizer
+import com.rosan.installer.domain.settings.model.preferences.RootMode
 import java.util.Locale
 
 data class AuroraModuleUiItem(
@@ -29,13 +35,24 @@ data class AuroraTargetUiItem(
     val downloadState: AuroraDownloadState = AuroraDownloadState.Idle,
 )
 
+data class AuroraRootModuleUiItem(
+    val entry: AuroraCatalogRootModule,
+    val compatibility: RootModuleCompatibilityTier,
+    val installStatus: RootModuleInstallStatus = RootModuleInstallStatus.NOT_INSTALLED,
+    val installedInfo: InstalledRootModuleStatus? = null,
+    val downloadState: AuroraDownloadState = AuroraDownloadState.Idle,
+)
+
 data class AuroraCatalogUiState(
     val isLoading: Boolean = false,
     val isInternetAllowed: Boolean = false,
     val activeAuthorizer: Authorizer = Authorizer.Global,
+    val isModuleFlashEnabled: Boolean = false,
+    val deviceEnvironment: DeviceEnvironmentSnapshot = DeviceEnvironmentSnapshot(),
     val updatedAt: String = "",
     val moduleItem: AuroraModuleUiItem? = null,
     val targetItems: List<AuroraTargetUiItem> = emptyList(),
+    val rootModuleItems: List<AuroraRootModuleUiItem> = emptyList(),
     val error: AuroraCatalogErrorType? = null,
     val errorDetail: String? = null,
 ) {
@@ -46,8 +63,11 @@ data class AuroraCatalogUiState(
         get() = (if (moduleItem?.signatureStatus == SignatureVerificationStatus.MISMATCH) 1 else 0) +
             targetItems.count { it.signatureStatus == SignatureVerificationStatus.MISMATCH }
 
+    val canDirectFlashZip: Boolean
+        get() = isModuleFlashEnabled && deviceEnvironment.rootMode != RootMode.None
+
     val hasLoadedContent: Boolean
-        get() = moduleItem != null || targetItems.isNotEmpty()
+        get() = moduleItem != null || targetItems.isNotEmpty() || rootModuleItems.isNotEmpty()
 }
 
 sealed interface AuroraCatalogAction {

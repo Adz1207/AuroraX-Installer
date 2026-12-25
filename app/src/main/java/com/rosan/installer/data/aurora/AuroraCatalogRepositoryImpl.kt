@@ -16,8 +16,14 @@ import com.rosan.installer.domain.aurora.catalog.AuroraCatalogErrorType
 import com.rosan.installer.domain.aurora.catalog.AuroraCatalogException
 import com.rosan.installer.domain.aurora.catalog.AuroraCatalogRepository
 import com.rosan.installer.domain.aurora.catalog.AuroraDownloadState
+import com.rosan.installer.domain.aurora.catalog.DeviceEnvironmentSnapshot
 import com.rosan.installer.domain.aurora.catalog.InstalledPackageStatus
+import com.rosan.installer.domain.aurora.catalog.InstalledRootModuleStatus
 import com.rosan.installer.domain.aurora.catalog.resolveCatalogUrlWithProxy
+import com.rosan.installer.domain.engine.provider.InstalledModuleInfoProvider
+import com.rosan.installer.domain.settings.model.config.Authorizer
+import com.rosan.installer.domain.settings.model.config.ConfigModel
+import com.rosan.installer.domain.settings.model.preferences.RootMode
 import com.rosan.installer.domain.settings.repository.AppSettingsRepository
 import java.io.File
 import java.io.FileInputStream
@@ -49,6 +55,7 @@ class AuroraCatalogRepositoryImpl(
     private val client: OkHttpClient,
     private val json: Json,
     private val appSettingsRepository: AppSettingsRepository,
+    private val installedModuleInfoProvider: InstalledModuleInfoProvider,
 ) : AuroraCatalogRepository {
     private val fetchMutex = Mutex()
     private var cachedCatalog: AuroraCatalog? = null
@@ -190,6 +197,50 @@ class AuroraCatalogRepositoryImpl(
             }
         }.toSet()
     }
+
+    override suspend fun queryDeviceEnvironment(rootMode: RootMode): DeviceEnvironmentSnapshot =
+        withContext(Dispatchers.IO) {
+            val supportedAbis = Build.SUPPORTED_ABIS.filter { it.isNotBlank() }
+            val primaryAbi = supportedAbis.firstOrNull().orEmpty()
+            val installedModules = if (rootMode != RootMode.None) {
+                try {
+                    val prefs = appSettingsRepository.preferencesFlow.first()
+                    val queryAuthorizer = when (prefs.authorizer) {
+                        Authorizer.Customize, Authorizer.Shizuku -> prefs.authorizer
+                        else -> Authorizer.Root
+                    }
+                    val config = ConfigModel.default.copy(
+                        authorizer = queryAuthorizer,
+                        customizeAuthorizer = prefs.customizeAuthorizer,
+                    )
+                    installedModuleInfoProvider.list(config, rootMode)
+                        .associate { info ->
+                            info.id.trim().lowercase(Locale.ROOT) to InstalledRootModuleStatus(
+                                id = info.id,
+                                versionName = info.version,
+                                versionCode = info.versionCode,
+                                enabled = info.enabled ?: true,
+                            )
+                        }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.d(e, "Unable to query installed root modules for catalog environment")
+                    emptyMap()
+                }
+            } else {
+                emptyMap()
+            }
+
+            DeviceEnvironmentSnapshot(
+                rootMode = rootMode,
+                primaryAbi = primaryAbi,
+                supportedAbis = supportedAbis,
+                androidSdk = Build.VERSION.SDK_INT,
+                androidRelease = Build.VERSION.RELEASE.orEmpty(),
+                installedModules = installedModules,
+            )
+        }
 
     override fun getCachedFilePath(fileName: String, expectedSha256: String?): String? {
         val file = File(cacheDir(), fileName)
@@ -441,11 +492,10 @@ class AuroraCatalogRepositoryImpl(
         private const val DOWNLOAD_BUFFER_SIZE = 64 * 1024
         private const val PROGRESS_EMIT_INTERVAL_MS = 100L
 
-        internal fun mimeTypeForFileName(fileName: String): String =
-            if (fileName.endsWith(".apk", ignoreCase = true)) {
-                "application/vnd.android.package-archive"
-            } else {
-                "application/octet-stream"
-            }
+        internal fun mimeTypeForFileName(fileName: String): String = when {
+            fileName.endsWith(".apk", ignoreCase = true) -> "application/vnd.android.package-archive"
+            fileName.endsWith(".zip", ignoreCase = true) -> "application/zip"
+            else -> "application/octet-stream"
+        }
     }
 }

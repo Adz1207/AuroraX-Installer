@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,10 +46,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosan.installer.R
 import com.rosan.installer.domain.aurora.catalog.AuroraCatalogErrorType
 import com.rosan.installer.domain.aurora.catalog.AuroraDownloadState
+import com.rosan.installer.domain.aurora.catalog.DeviceEnvironmentSnapshot
 import com.rosan.installer.domain.aurora.catalog.ModuleCompatibilityStatus
+import com.rosan.installer.domain.aurora.catalog.RootModuleCompatibilityTier
+import com.rosan.installer.domain.aurora.catalog.RootModuleInstallStatus
 import com.rosan.installer.domain.aurora.catalog.SignatureVerificationStatus
 import com.rosan.installer.domain.aurora.catalog.TargetCompatibilityStatus
 import com.rosan.installer.domain.settings.model.config.Authorizer
+import com.rosan.installer.domain.settings.model.preferences.RootMode
 import com.rosan.installer.ui.core.icons.AppIcons
 import com.rosan.installer.ui.family.miuix.widgets.InstallerMiuixBackButton
 import com.rosan.installer.ui.family.miuix.widgets.InstallerMiuixTopAppBar
@@ -58,6 +63,7 @@ import com.rosan.installer.ui.feature.settings.home.catalog.AuroraCatalogEvent
 import com.rosan.installer.ui.feature.settings.home.catalog.AuroraCatalogInstallLauncher
 import com.rosan.installer.ui.feature.settings.home.catalog.AuroraCatalogViewModel
 import com.rosan.installer.ui.feature.settings.home.catalog.AuroraModuleUiItem
+import com.rosan.installer.ui.feature.settings.home.catalog.AuroraRootModuleUiItem
 import com.rosan.installer.ui.feature.settings.home.catalog.AuroraTargetUiItem
 import com.rosan.installer.ui.feature.settings.home.catalog.formatCatalogByteSize
 import com.rosan.installer.ui.miuix.theme.rememberMiuixBlurBackdrop
@@ -387,6 +393,70 @@ fun MiuixAuroraCatalogPage(
                                 viewModel.dispatch(
                                     AuroraCatalogAction.SaveReadyFile(
                                         itemId = targetItem.entry.id,
+                                        filePath = filePath,
+                                        fileName = fileName,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                }
+
+                if (uiState.rootModuleItems.isNotEmpty()) {
+                    item {
+                        SmallTitle(text = stringResource(R.string.aurora_catalog_section_root_modules))
+                    }
+                    item(key = "miuix_device_environment_summary") {
+                        MiuixDeviceEnvironmentCard(
+                            env = uiState.deviceEnvironment,
+                            canDirectFlashZip = uiState.canDirectFlashZip,
+                            onOpenLabSettings = { navigator.push(Route.Lab) },
+                        )
+                    }
+                    items(
+                        items = uiState.rootModuleItems,
+                        key = { "miuix_root_module_${it.entry.id}" },
+                    ) { rootModuleItem ->
+                        val fileKey = rootModuleItem.entry.moduleId.ifBlank { rootModuleItem.entry.id }
+                        MiuixRootModuleCatalogCard(
+                            item = rootModuleItem,
+                            canDirectFlashZip = uiState.canDirectFlashZip,
+                            onDownloadAndFlash = {
+                                viewModel.dispatch(
+                                    AuroraCatalogAction.DownloadAndInstall(
+                                        itemId = rootModuleItem.entry.id,
+                                        downloadUrl = rootModuleItem.entry.downloadUrl,
+                                        packageName = fileKey,
+                                        versionName = rootModuleItem.entry.versionName,
+                                        format = rootModuleItem.entry.format,
+                                        sha256 = rootModuleItem.entry.sha256,
+                                    ),
+                                )
+                            },
+                            onDownloadAndSave = {
+                                viewModel.dispatch(
+                                    AuroraCatalogAction.DownloadAndSave(
+                                        itemId = rootModuleItem.entry.id,
+                                        downloadUrl = rootModuleItem.entry.downloadUrl,
+                                        packageName = fileKey,
+                                        versionName = rootModuleItem.entry.versionName,
+                                        format = rootModuleItem.entry.format,
+                                        sha256 = rootModuleItem.entry.sha256,
+                                    ),
+                                )
+                            },
+                            onCancelDownload = {
+                                viewModel.dispatch(AuroraCatalogAction.CancelDownload(rootModuleItem.entry.id))
+                            },
+                            onFlashReady = { filePath ->
+                                viewModel.dispatch(
+                                    AuroraCatalogAction.InstallReadyFile(filePath, rootModuleItem.entry.format),
+                                )
+                            },
+                            onSaveReady = { filePath, fileName ->
+                                viewModel.dispatch(
+                                    AuroraCatalogAction.SaveReadyFile(
+                                        itemId = rootModuleItem.entry.id,
                                         filePath = filePath,
                                         fileName = fileName,
                                     ),
@@ -742,9 +812,285 @@ private fun MiuixSignatureStatusBadge(signatureStatus: SignatureVerificationStat
 }
 
 @Composable
+private fun MiuixDeviceEnvironmentCard(
+    env: DeviceEnvironmentSnapshot,
+    canDirectFlashZip: Boolean,
+    onOpenLabSettings: () -> Unit,
+) {
+    val rootLabel = when (env.rootMode) {
+        RootMode.Magisk -> "Magisk"
+        RootMode.KernelSU -> "KernelSU"
+        RootMode.APatch -> "APatch"
+        RootMode.None -> stringResource(R.string.aurora_catalog_env_root_none)
+    }
+    val abiText = env.primaryAbi.ifBlank { "-" }
+    val androidText = if (env.androidSdk > 0) {
+        "Android ${env.androidRelease.ifBlank { "?" }} (API ${env.androidSdk})"
+    } else {
+        "-"
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.aurora_catalog_env_card_title),
+                style = MiuixTheme.textStyles.headline2,
+                fontWeight = FontWeight.SemiBold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                MiuixStatusBadge(
+                    text = "${stringResource(R.string.aurora_catalog_env_root_label)}: $rootLabel",
+                    backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                    contentColor = MiuixTheme.colorScheme.onSecondaryContainer,
+                )
+                MiuixStatusBadge(
+                    text = "${stringResource(R.string.aurora_catalog_env_abi_label)}: $abiText",
+                    backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                    contentColor = MiuixTheme.colorScheme.onSecondaryContainer,
+                )
+                MiuixStatusBadge(
+                    text = "${stringResource(R.string.aurora_catalog_env_android_label)}: $androidText",
+                    backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                    contentColor = MiuixTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            Text(
+                text = stringResource(
+                    if (canDirectFlashZip) {
+                        R.string.aurora_catalog_zip_flash_ready_hint
+                    } else {
+                        R.string.aurora_catalog_zip_save_only_hint
+                    },
+                ),
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            if (!canDirectFlashZip && env.rootMode != RootMode.None) {
+                TextButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    text = stringResource(R.string.aurora_catalog_open_lab_settings),
+                    onClick = onOpenLabSettings,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiuixRootModuleCatalogCard(
+    item: AuroraRootModuleUiItem,
+    canDirectFlashZip: Boolean,
+    onDownloadAndFlash: () -> Unit,
+    onDownloadAndSave: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onFlashReady: (String) -> Unit,
+    onSaveReady: (String, String) -> Unit,
+) {
+    val entry = item.entry
+    val isDark = InstallerTheme.isDark
+    val errorBg = if (isDynamicColor) {
+        MiuixTheme.colorScheme.errorContainer
+    } else if (isDark) {
+        Color(0xFF381A1A)
+    } else {
+        Color(0xFFF8E2E2)
+    }
+    val errorFg = if (isDynamicColor) MiuixTheme.colorScheme.onErrorContainer else Color(0xFFF72727)
+
+    val (compatText, compatBg, compatFg) = when (item.compatibility) {
+        RootModuleCompatibilityTier.RECOMMENDED -> Triple(
+            stringResource(R.string.aurora_catalog_root_mod_recommended),
+            MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+            MiuixTheme.colorScheme.primary,
+        )
+
+        RootModuleCompatibilityTier.COMPATIBLE -> Triple(
+            stringResource(R.string.aurora_catalog_root_mod_compatible),
+            MiuixTheme.colorScheme.secondaryContainer,
+            MiuixTheme.colorScheme.onSecondaryContainer,
+        )
+
+        RootModuleCompatibilityTier.INCOMPATIBLE_ABI -> Triple(
+            stringResource(R.string.aurora_catalog_root_mod_incompatible_abi),
+            errorBg,
+            errorFg,
+        )
+
+        RootModuleCompatibilityTier.INCOMPATIBLE_ROOT -> Triple(
+            stringResource(R.string.aurora_catalog_root_mod_incompatible_root),
+            errorBg,
+            errorFg,
+        )
+
+        RootModuleCompatibilityTier.INCOMPATIBLE_SDK -> Triple(
+            stringResource(R.string.aurora_catalog_root_mod_incompatible_sdk),
+            errorBg,
+            errorFg,
+        )
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entry.name,
+                        style = MiuixTheme.textStyles.headline2,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (entry.moduleId.isNotBlank()) {
+                        Text(
+                            text = entry.moduleId,
+                            style = MiuixTheme.textStyles.footnote1,
+                            fontFamily = FontFamily.Monospace,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                MiuixStatusBadge(
+                    text = compatText,
+                    backgroundColor = compatBg,
+                    contentColor = compatFg,
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                MiuixStatusBadge(
+                    text = entry.format.uppercase(Locale.ROOT),
+                    backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                    contentColor = MiuixTheme.colorScheme.onSecondaryContainer,
+                )
+                if (entry.category.isNotBlank()) {
+                    MiuixStatusBadge(
+                        text = entry.category.replaceFirstChar { it.titlecase(Locale.ROOT) },
+                        backgroundColor = MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                        contentColor = MiuixTheme.colorScheme.primary,
+                    )
+                }
+                val sizeLabel = formatCatalogByteSize(entry.sizeBytes)
+                if (sizeLabel.isNotEmpty()) {
+                    MiuixStatusBadge(
+                        text = sizeLabel,
+                        backgroundColor = MiuixTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+                when (item.installStatus) {
+                    RootModuleInstallStatus.INSTALLED -> MiuixStatusBadge(
+                        text = stringResource(R.string.aurora_catalog_status_installed),
+                        backgroundColor = MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                        contentColor = MiuixTheme.colorScheme.primary,
+                    )
+
+                    RootModuleInstallStatus.UPDATE_AVAILABLE -> MiuixStatusBadge(
+                        text = stringResource(R.string.aurora_catalog_status_update_available),
+                        backgroundColor = MiuixTheme.colorScheme.tertiaryContainer,
+                        contentColor = MiuixTheme.colorScheme.onTertiaryContainer,
+                    )
+
+                    RootModuleInstallStatus.NOT_INSTALLED -> Unit
+                }
+            }
+
+            val installedText = item.installedInfo?.let { info ->
+                val ver = info.versionName.orEmpty().ifBlank { "?" }
+                if (info.versionCode != null) {
+                    stringResource(R.string.aurora_catalog_version_pair, ver, info.versionCode)
+                } else {
+                    ver
+                }
+            } ?: stringResource(R.string.aurora_catalog_status_not_installed)
+            val catalogVerText = if (entry.versionCode > 0L) {
+                stringResource(R.string.aurora_catalog_version_pair, entry.versionName, entry.versionCode)
+            } else {
+                entry.versionName
+            }
+            val universalLabel = stringResource(R.string.aurora_catalog_universal)
+            val rootsSummary = entry.supportedRootModes.takeIf { it.isNotEmpty() }
+                ?.joinToString(", ") { it.replaceFirstChar { c -> c.titlecase(Locale.ROOT) } }
+                ?: universalLabel
+            val abisSummary = entry.supportedAbis.takeIf { it.isNotEmpty() }
+                ?.joinToString(", ")
+                ?: universalLabel
+            Text(
+                text = "${stringResource(R.string.aurora_catalog_installed_version)}: $installedText\n" +
+                    "${stringResource(R.string.aurora_catalog_available_version)}: $catalogVerText\n" +
+                    "${stringResource(R.string.aurora_catalog_root_mod_support_roots)}: $rootsSummary · " +
+                    "${stringResource(R.string.aurora_catalog_root_mod_support_abis)}: $abisSummary",
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+
+            if (entry.note.isNotBlank()) {
+                Text(
+                    text = entry.note,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+            }
+
+            val primaryLabel = when {
+                canDirectFlashZip && item.downloadState is AuroraDownloadState.Ready ->
+                    stringResource(R.string.aurora_catalog_action_flash_now)
+
+                canDirectFlashZip ->
+                    stringResource(R.string.aurora_catalog_action_download_flash)
+
+                else -> stringResource(R.string.aurora_catalog_action_download_zip)
+            }
+
+            MiuixCatalogActionRow(
+                downloadState = item.downloadState,
+                primaryLabel = primaryLabel,
+                allowDirectInstall = canDirectFlashZip,
+                saveLabelResId = R.string.aurora_catalog_action_save_zip,
+                onDownloadAndInstall = onDownloadAndFlash,
+                onDownloadAndSave = onDownloadAndSave,
+                onCancelDownload = onCancelDownload,
+                onInstallReady = onFlashReady,
+                onSaveReady = onSaveReady,
+            )
+        }
+    }
+}
+
+@Composable
 private fun MiuixCatalogActionRow(
     downloadState: AuroraDownloadState,
     primaryLabel: String,
+    allowDirectInstall: Boolean = true,
+    saveLabelResId: Int = R.string.aurora_catalog_action_save_apk,
     onDownloadAndInstall: () -> Unit,
     onDownloadAndSave: () -> Unit,
     onCancelDownload: () -> Unit,
@@ -806,24 +1152,40 @@ private fun MiuixCatalogActionRow(
         }
 
         is AuroraDownloadState.Ready -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            if (allowDirectInstall) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextButton(
+                        modifier = Modifier.weight(1f),
+                        text = primaryLabel,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = { onInstallReady(downloadState.filePath) },
+                    )
+                    TextButton(
+                        text = stringResource(
+                            if (downloadState.savedToDownloads) {
+                                R.string.aurora_catalog_action_saved
+                            } else {
+                                saveLabelResId
+                            },
+                        ),
+                        enabled = !downloadState.savedToDownloads,
+                        onClick = { onSaveReady(downloadState.filePath, downloadState.fileName) },
+                    )
+                }
+            } else {
                 TextButton(
-                    modifier = Modifier.weight(1f),
-                    text = primaryLabel,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = { onInstallReady(downloadState.filePath) },
-                )
-                TextButton(
+                    modifier = Modifier.fillMaxWidth(),
                     text = stringResource(
                         if (downloadState.savedToDownloads) {
                             R.string.aurora_catalog_action_saved
                         } else {
-                            R.string.aurora_catalog_action_save_apk
+                            saveLabelResId
                         },
                     ),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
                     enabled = !downloadState.savedToDownloads,
                     onClick = { onSaveReady(downloadState.filePath, downloadState.fileName) },
                 )
@@ -838,18 +1200,27 @@ private fun MiuixCatalogActionRow(
                     style = MiuixTheme.textStyles.footnote1,
                     color = if (isDynamicColor) MiuixTheme.colorScheme.error else Color(0xFFF72727),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                if (allowDirectInstall) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(
+                            modifier = Modifier.weight(1f),
+                            text = stringResource(R.string.retry),
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            onClick = onDownloadAndInstall,
+                        )
+                        TextButton(
+                            text = stringResource(saveLabelResId),
+                            onClick = onDownloadAndSave,
+                        )
+                    }
+                } else {
                     TextButton(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         text = stringResource(R.string.retry),
                         colors = ButtonDefaults.textButtonColorsPrimary(),
-                        onClick = onDownloadAndInstall,
-                    )
-                    TextButton(
-                        text = stringResource(R.string.aurora_catalog_action_save_apk),
                         onClick = onDownloadAndSave,
                     )
                 }
@@ -857,18 +1228,27 @@ private fun MiuixCatalogActionRow(
         }
 
         AuroraDownloadState.Idle -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            if (allowDirectInstall) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextButton(
+                        modifier = Modifier.weight(1f),
+                        text = primaryLabel,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onDownloadAndInstall,
+                    )
+                    TextButton(
+                        text = stringResource(saveLabelResId),
+                        onClick = onDownloadAndSave,
+                    )
+                }
+            } else {
                 TextButton(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     text = primaryLabel,
                     colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = onDownloadAndInstall,
-                )
-                TextButton(
-                    text = stringResource(R.string.aurora_catalog_action_save_apk),
                     onClick = onDownloadAndSave,
                 )
             }

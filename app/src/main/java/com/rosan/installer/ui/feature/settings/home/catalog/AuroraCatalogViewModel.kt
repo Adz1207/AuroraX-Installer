@@ -13,7 +13,12 @@ import com.rosan.installer.domain.aurora.catalog.AuroraDownloadState
 import com.rosan.installer.domain.aurora.catalog.buildDownloadFileName
 import com.rosan.installer.domain.aurora.catalog.evaluateInstalledSignature
 import com.rosan.installer.domain.aurora.catalog.evaluateModuleStatus
+import com.rosan.installer.domain.aurora.catalog.evaluateRootModuleCompatibility
+import com.rosan.installer.domain.aurora.catalog.evaluateRootModuleInstallStatus
 import com.rosan.installer.domain.aurora.catalog.evaluateTargetStatus
+import com.rosan.installer.domain.aurora.catalog.rootModuleSortPriority
+import com.rosan.installer.domain.device.provider.DeviceCapabilityProvider
+import com.rosan.installer.domain.settings.model.preferences.RootMode
 import com.rosan.installer.domain.settings.repository.AppSettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +36,7 @@ import kotlinx.coroutines.withContext
 class AuroraCatalogViewModel(
     private val catalogRepository: AuroraCatalogRepository,
     private val appSettingsRepository: AppSettingsRepository,
+    private val deviceCapabilityProvider: DeviceCapabilityProvider,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AuroraCatalogUiState())
     val state: StateFlow<AuroraCatalogUiState> = _state.asStateFlow()
@@ -39,6 +45,7 @@ class AuroraCatalogViewModel(
     val events: SharedFlow<AuroraCatalogEvent> = _events.asSharedFlow()
 
     private var currentCatalog: AuroraCatalog? = null
+    private var currentRootMode: RootMode = deviceCapabilityProvider.rootModeFlow.value
     private val downloadStates = mutableMapOf<String, AuroraDownloadState>()
     private val activeDownloadJobs = mutableMapOf<String, Job>()
     private var fetchJob: Job? = null
@@ -51,11 +58,27 @@ class AuroraCatalogViewModel(
                     it.copy(
                         isInternetAllowed = prefs.allowInternetAccess,
                         activeAuthorizer = prefs.authorizer,
+                        isModuleFlashEnabled = prefs.labRootEnableModuleFlash,
                         error = if (!prefs.allowInternetAccess) null else it.error,
                     )
                 }
                 if (prefs.allowInternetAccess && (!wasInternetAllowed || currentCatalog == null)) {
                     loadCatalog(force = false)
+                }
+            }
+        }
+        viewModelScope.launch {
+            deviceCapabilityProvider.rootModeFlow.collect { detectedRoot ->
+                val changed = currentRootMode != detectedRoot
+                currentRootMode = detectedRoot
+                if (changed) {
+                    val catalog = currentCatalog
+                    if (catalog != null) {
+                        rebuildUiItems(catalog)
+                    } else {
+                        val env = catalogRepository.queryDeviceEnvironment(detectedRoot)
+                        _state.update { it.copy(deviceEnvironment = env) }
+                    }
                 }
             }
         }
@@ -138,7 +161,9 @@ class AuroraCatalogViewModel(
     }
 
     private suspend fun rebuildUiItems(catalog: AuroraCatalog) {
-        val (moduleItem, targetItems) = withContext(Dispatchers.IO) {
+        val (deviceEnv, moduleItem, targetItems, rootModuleItems) = withContext(Dispatchers.IO) {
+            val env = catalogRepository.queryDeviceEnvironment(currentRootMode)
+
             val module = catalog.module?.let { entry ->
                 val installed = catalogRepository.queryInstalledStatus(entry.packageName)
                 val status = evaluateModuleStatus(entry, installed)
@@ -178,14 +203,44 @@ class AuroraCatalogViewModel(
                     downloadState = downloadState,
                 )
             }
-            module to targets
+
+            val rootModules = catalog.rootModules
+                .mapIndexed { originalIndex, entry ->
+                    val compatibility = evaluateRootModuleCompatibility(entry, env)
+                    val (installStatus, installedInfo) = evaluateRootModuleInstallStatus(entry, env)
+                    val downloadState = resolveExistingDownloadState(
+                        itemId = entry.id,
+                        packageName = entry.moduleId.ifBlank { entry.id },
+                        versionName = entry.versionName,
+                        format = entry.format,
+                        sha256 = entry.sha256,
+                    )
+                    originalIndex to AuroraRootModuleUiItem(
+                        entry = entry,
+                        compatibility = compatibility,
+                        installStatus = installStatus,
+                        installedInfo = installedInfo,
+                        downloadState = downloadState,
+                    )
+                }
+                .sortedWith(
+                    compareBy<Pair<Int, AuroraRootModuleUiItem>>(
+                        { rootModuleSortPriority(it.second.compatibility) },
+                        { it.first },
+                    ),
+                )
+                .map { it.second }
+
+            Quadruple(env, module, targets, rootModules)
         }
 
         _state.update {
             it.copy(
+                deviceEnvironment = deviceEnv,
                 updatedAt = catalog.updatedAt,
                 moduleItem = moduleItem,
                 targetItems = targetItems,
+                rootModuleItems = rootModuleItems,
             )
         }
     }
@@ -323,9 +378,13 @@ class AuroraCatalogViewModel(
             val updatedTargets = current.targetItems.map { target ->
                 if (target.entry.id == itemId) target.copy(downloadState = downloadState) else target
             }
+            val updatedRootModules = current.rootModuleItems.map { rootMod ->
+                if (rootMod.entry.id == itemId) rootMod.copy(downloadState = downloadState) else rootMod
+            }
             current.copy(
                 moduleItem = updatedModule,
                 targetItems = updatedTargets,
+                rootModuleItems = updatedRootModules,
             )
         }
     }
@@ -336,4 +395,11 @@ class AuroraCatalogViewModel(
         activeDownloadJobs.clear()
         super.onCleared()
     }
+
+    private data class Quadruple<A, B, C, D>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D,
+    )
 }
