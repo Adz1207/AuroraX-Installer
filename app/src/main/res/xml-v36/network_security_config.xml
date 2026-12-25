@@ -2,6 +2,7 @@
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />
     <domain-config>
+        <domain includeSubdomains="true">getauroramodule.my.id</domain>
         <domain includeSubdomains="true">r2.dev</domain>
         <certificateTransparency enabled="false" />
     </domain-config>
