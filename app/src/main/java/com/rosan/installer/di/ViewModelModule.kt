@@ -11,6 +11,7 @@ import com.rosan.installer.ui.feature.settings.config.apply.ApplyViewModel
 import com.rosan.installer.ui.feature.settings.config.edit.EditViewModel
 import com.rosan.installer.ui.feature.settings.history.HistoryViewModel
 import com.rosan.installer.ui.feature.settings.home.HomePageViewModel
+import com.rosan.installer.ui.feature.settings.home.catalog.AuroraCatalogViewModel
 import com.rosan.installer.ui.feature.settings.preferred.PreferredViewModel
 import com.rosan.installer.ui.feature.settings.preferred.about.AboutViewModel
 import com.rosan.installer.ui.feature.settings.preferred.installer.InstallerSettingsViewModel
@@ -29,6 +30,7 @@ val viewModelModule = module {
     viewModelOf(::SettingsSharedViewModel)
     viewModelOf(::HomePageViewModel)
     viewModelOf(::AutoClickerViewModel)
+    viewModelOf(::AuroraCatalogViewModel)
     viewModelOf(::AllViewModel)
     viewModelOf(::HistoryViewModel)
     viewModelOf(::PreferredViewModel)

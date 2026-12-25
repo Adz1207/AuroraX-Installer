@@ -158,6 +158,36 @@ fun MiuixHomePage(
                 }
 
                 item {
+                    Card(
+                        modifier = Modifier.padding(top = 12.dp),
+                        colors = CardDefaults.defaultColors(
+                            color = MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.22f),
+                        ),
+                    ) {
+                        BasicComponent(
+                            title = stringResource(R.string.aurora_catalog_home_card_title),
+                            summary = stringResource(R.string.aurora_catalog_home_card_desc),
+                            startAction = {
+                                Icon(
+                                    imageVector = AppIcons.Download,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(end = 12.dp),
+                                )
+                            },
+                            endActions = {
+                                Icon(
+                                    imageVector = AppIcons.ArrowIndicator,
+                                    contentDescription = null,
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                )
+                            },
+                            onClick = { navigator.push(Route.AuroraCatalog) },
+                        )
+                    }
+                }
+
+                item {
                     Card(modifier = Modifier.padding(vertical = 12.dp)) {
                         BasicComponent(
                             title = stringResource(R.string.home_device_info_model),

@@ -13,6 +13,7 @@ import com.rosan.installer.ui.family.UiFamilyPageTheme
 import com.rosan.installer.ui.family.md3.settings.config.apply.ApplyPage
 import com.rosan.installer.ui.family.md3.settings.config.edit.EditPage
 import com.rosan.installer.ui.family.md3.settings.history.HistoryPage
+import com.rosan.installer.ui.family.md3.settings.home.catalog.AuroraCatalogPage
 import com.rosan.installer.ui.family.md3.settings.home.installer.DefaultInstallerPage
 import com.rosan.installer.ui.family.md3.settings.home.priv.PrivPage
 import com.rosan.installer.ui.family.md3.settings.preferred.about.AboutPage
@@ -73,6 +74,7 @@ internal object Material3FamilyHost : UiFamilyHost {
                 title = stringResource(R.string.history),
                 onBack = { navigator.pop() },
             )
+            Route.AuroraCatalog -> AuroraCatalogPage(useBlur)
         }
     }
 }

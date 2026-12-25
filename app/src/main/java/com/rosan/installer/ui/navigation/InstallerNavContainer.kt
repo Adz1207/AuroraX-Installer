@@ -165,6 +165,11 @@ internal fun InstallerNavContainer(uiState: ThemeState, backdropColor: Color, pa
                     host.RouteContent(key, uiState, sharedViewModel)
                 }
             }
+            entry<Route.AuroraCatalog>(swipeDismiss = swipeBackDirection) { key ->
+                InstallerNavEntry(pageTheme, interceptPredictiveBack, uiState.useBlur, onBack) {
+                    host.RouteContent(key, uiState, sharedViewModel)
+                }
+            }
         }
     }
 }

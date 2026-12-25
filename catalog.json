@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-25T09:00:00Z",
+  "module": {
+    "id": "aurora-xposed-module",
+    "name": "Aurora Module",
+    "packageName": "com.aurora.maps",
+    "xposedApi": 102,
+    "versionName": "17.12.1",
+    "versionCode": 170120010,
+    "format": "apk",
+    "sizeBytes": 0,
+    "changelog": "Rilis modul Xposed API 102.",
+    "downloadUrl": "https://pub-dab44d7a099246fcb1f436366031c18d.r2.dev/module/AURORA-17.12.1-(170120010)-release.apk",
+    "sha256": ""
+  },
+  "targets": [
+    {
+      "id": "gopartner",
+      "name": "GoPartner",
+      "packageName": "com.gojek.partner",
+      "maxSupportedVersionCode": 114203,
+      "minSupportedVersionCode": 114000,
+      "recommendedVersionName": "1.142.3",
+      "recommendedVersionCode": 114203,
+      "format": "apkm",
+      "sizeBytes": 0,
+      "downloadUrl": "https://pub-dab44d7a099246fcb1f436366031c18d.r2.dev/targets/gopartner/gopartner-1.142.3.apkm",
+      "sha256": "",
+      "note": "Jika versi terbaru dari Play Store belum didukung modul, downgrade sementara ke versi ini lalu matikan auto-update Play Store."
+    },
+    {
+      "id": "grabdriver",
+      "name": "Grab Driver",
+      "packageName": "com.grabtaxi.driver2",
+      "maxSupportedVersionCode": 54670000,
+      "minSupportedVersionCode": null,
+      "recommendedVersionName": "5.467.0",
+      "recommendedVersionCode": 54670000,
+      "format": "apkm",
+      "sizeBytes": 0,
+      "downloadUrl": "https://pub-dab44d7a099246fcb1f436366031c18d.r2.dev/targets/grabdriver/grabdriver-5.467.0.apkm",
+      "sha256": "",
+      "note": "Jika versi terbaru dari Play Store belum didukung modul, downgrade sementara ke versi ini lalu matikan auto-update Play Store."
+    }
+  ]
+}

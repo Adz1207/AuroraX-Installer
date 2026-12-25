@@ -15,6 +15,7 @@ import com.rosan.installer.ui.family.miuix.installer.MiuixInstallerPage
 import com.rosan.installer.ui.family.miuix.settings.config.apply.MiuixApplyPage
 import com.rosan.installer.ui.family.miuix.settings.config.edit.MiuixEditPage
 import com.rosan.installer.ui.family.miuix.settings.history.MiuixHistoryPage
+import com.rosan.installer.ui.family.miuix.settings.home.catalog.MiuixAuroraCatalogPage
 import com.rosan.installer.ui.family.miuix.settings.home.installer.MiuixDefaultInstallerPage
 import com.rosan.installer.ui.family.miuix.settings.home.priv.MiuixPrivPage
 import com.rosan.installer.ui.family.miuix.settings.preferred.about.MiuixAboutPage
@@ -81,6 +82,7 @@ internal object MiuixFamilyHost : UiFamilyHost {
                 title = stringResource(R.string.history),
                 onBack = { navigator.pop() },
             )
+            Route.AuroraCatalog -> MiuixAuroraCatalogPage(useBlur)
         }
     }
 }

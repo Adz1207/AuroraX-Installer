@@ -51,6 +51,9 @@ sealed interface Route : NavKey {
     data object History : Route
 
     @Serializable
+    data object AuroraCatalog : Route
+
+    @Serializable
     data object AuthorizerCust : Route
 
     @Serializable

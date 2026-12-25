@@ -3,6 +3,9 @@
     <cache-path
         name="internal_cache_logs"
         path="logs/" />
+    <cache-path
+        name="catalog_downloads"
+        path="catalog_downloads/" />
     <external-cache-path
         name="external_cache"
         path="." />
