@@ -1169,4 +1169,8 @@
     <string name="aurora_catalog_error_invalid_url">Download URL is invalid</string>
     <string name="aurora_catalog_error_checksum">SHA-256 checksum mismatch — download discarded</string>
     <string name="aurora_catalog_error_storage">Failed to write downloaded package</string>
+    <string name="aurora_catalog_signature_verified">Original ✓</string>
+    <string name="aurora_catalog_signature_mismatch_badge">Non-Original</string>
+    <string name="aurora_catalog_signature_alert_title">%1$d installed app(s) do not match the official original signature</string>
+    <string name="aurora_catalog_signature_mismatch_desc">Installed APK signature does not match the official release (modified or re-signed APK). Uninstall the existing app first, then install the original package from here.</string>
 </resources>

@@ -46,6 +46,7 @@ import com.rosan.installer.R
 import com.rosan.installer.domain.aurora.catalog.AuroraCatalogErrorType
 import com.rosan.installer.domain.aurora.catalog.AuroraDownloadState
 import com.rosan.installer.domain.aurora.catalog.ModuleCompatibilityStatus
+import com.rosan.installer.domain.aurora.catalog.SignatureVerificationStatus
 import com.rosan.installer.domain.aurora.catalog.TargetCompatibilityStatus
 import com.rosan.installer.domain.settings.model.config.Authorizer
 import com.rosan.installer.ui.core.icons.AppIcons
@@ -250,6 +251,20 @@ fun MiuixAuroraCatalogPage(
                                 text = stringResource(R.string.retry),
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                                 onClick = { viewModel.dispatch(AuroraCatalogAction.LoadCatalog(force = true)) },
+                            )
+                        }
+                    }
+                }
+
+                if (uiState.hasLoadedContent && uiState.signatureMismatchCount > 0) {
+                    item {
+                        Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                            WarningCard(
+                                isDark = InstallerTheme.isDark,
+                                message = stringResource(
+                                    R.string.aurora_catalog_signature_alert_title,
+                                    uiState.signatureMismatchCount,
+                                ) + "\n" + stringResource(R.string.aurora_catalog_signature_mismatch_desc),
                             )
                         }
                     }
@@ -491,6 +506,14 @@ private fun MiuixModuleCatalogCard(
                         contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
+                MiuixSignatureStatusBadge(signatureStatus = item.signatureStatus)
+            }
+
+            if (item.signatureStatus == SignatureVerificationStatus.MISMATCH) {
+                WarningCard(
+                    isDark = InstallerTheme.isDark,
+                    message = stringResource(R.string.aurora_catalog_signature_mismatch_desc),
+                )
             }
 
             val installedText = if (item.installed.isInstalled) {
@@ -627,6 +650,14 @@ private fun MiuixTargetCatalogCard(
                         contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
+                MiuixSignatureStatusBadge(signatureStatus = item.signatureStatus)
+            }
+
+            if (item.signatureStatus == SignatureVerificationStatus.MISMATCH) {
+                WarningCard(
+                    isDark = InstallerTheme.isDark,
+                    message = stringResource(R.string.aurora_catalog_signature_mismatch_desc),
+                )
             }
 
             val installedText = if (item.installed.isInstalled) {
@@ -681,6 +712,32 @@ private fun MiuixTargetCatalogCard(
                 onSaveReady = onSaveReady,
             )
         }
+    }
+}
+
+@Composable
+private fun MiuixSignatureStatusBadge(signatureStatus: SignatureVerificationStatus) {
+    val isDark = InstallerTheme.isDark
+    when (signatureStatus) {
+        SignatureVerificationStatus.VERIFIED -> MiuixStatusBadge(
+            text = stringResource(R.string.aurora_catalog_signature_verified),
+            backgroundColor = MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+            contentColor = MiuixTheme.colorScheme.primary,
+        )
+
+        SignatureVerificationStatus.MISMATCH -> MiuixStatusBadge(
+            text = stringResource(R.string.aurora_catalog_signature_mismatch_badge),
+            backgroundColor = if (isDynamicColor) {
+                MiuixTheme.colorScheme.errorContainer
+            } else if (isDark) {
+                Color(0xFF381A1A)
+            } else {
+                Color(0xFFF8E2E2)
+            },
+            contentColor = if (isDynamicColor) MiuixTheme.colorScheme.onErrorContainer else Color(0xFFF72727),
+        )
+
+        SignatureVerificationStatus.UNVERIFIED -> Unit
     }
 }
 

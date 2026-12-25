@@ -138,25 +138,57 @@ class AuroraCatalogRepositoryImpl(
     }
 
     override fun queryInstalledStatus(packageName: String): InstalledPackageStatus = try {
-        val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.packageManager.getPackageInfo(
-                packageName,
-                PackageManager.PackageInfoFlags.of(0),
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(packageName, 0)
+        val packageInfo = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+                context.packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()),
+                )
+            }
+
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            }
+
+            else -> {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+            }
         }
+        val signers = extractSigningCertSha256s(packageInfo)
         InstalledPackageStatus(
             isInstalled = true,
             versionName = packageInfo.versionName,
             versionCode = PackageInfoCompat.getLongVersionCode(packageInfo),
+            signingCertSha256s = signers,
         )
     } catch (_: PackageManager.NameNotFoundException) {
         InstalledPackageStatus(isInstalled = false)
     } catch (e: Exception) {
         Timber.w(e, "Failed to query package info for $packageName")
         InstalledPackageStatus(isInstalled = false)
+    }
+
+    private fun extractSigningCertSha256s(packageInfo: android.content.pm.PackageInfo): Set<String> {
+        val rawSigners = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = packageInfo.signingInfo
+            buildList {
+                info?.apkContentsSigners?.let { val _ = addAll(it) }
+                info?.signingCertificateHistory?.let { val _ = addAll(it) }
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            packageInfo.signatures?.toList().orEmpty()
+        }
+        return rawSigners.mapNotNull { signature ->
+            try {
+                val digest = MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+                digest.joinToString("") { byte -> "%02x".format(Locale.ROOT, byte) }
+            } catch (_: Exception) {
+                null
+            }
+        }.toSet()
     }
 
     override fun getCachedFilePath(fileName: String, expectedSha256: String?): String? {

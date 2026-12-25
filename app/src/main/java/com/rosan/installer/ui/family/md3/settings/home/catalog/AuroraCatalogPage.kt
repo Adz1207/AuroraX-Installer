@@ -63,6 +63,7 @@ import com.rosan.installer.R
 import com.rosan.installer.domain.aurora.catalog.AuroraCatalogErrorType
 import com.rosan.installer.domain.aurora.catalog.AuroraDownloadState
 import com.rosan.installer.domain.aurora.catalog.ModuleCompatibilityStatus
+import com.rosan.installer.domain.aurora.catalog.SignatureVerificationStatus
 import com.rosan.installer.domain.aurora.catalog.TargetCompatibilityStatus
 import com.rosan.installer.domain.settings.model.config.Authorizer
 import com.rosan.installer.ui.core.icons.AppIcons
@@ -222,6 +223,39 @@ fun AuroraCatalogPage(
                         detail = uiState.errorDetail,
                         onRetry = { viewModel.dispatch(AuroraCatalogAction.LoadCatalog(force = true)) },
                     )
+                }
+            }
+
+            if (uiState.hasLoadedContent && uiState.signatureMismatchCount > 0) {
+                item {
+                    ElevatedCard(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                        ),
+                        shape = RoundedCornerShape(18.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.aurora_catalog_signature_alert_title,
+                                    uiState.signatureMismatchCount,
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Text(
+                                text = stringResource(R.string.aurora_catalog_signature_mismatch_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -612,6 +646,11 @@ private fun ModuleCatalogCard(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                SignatureStatusPill(signatureStatus = item.signatureStatus)
+            }
+
+            if (item.signatureStatus == SignatureVerificationStatus.MISMATCH) {
+                SignatureMismatchInlineNotice()
             }
 
             VersionSummaryBlock(
@@ -640,6 +679,7 @@ private fun ModuleCatalogCard(
                 )
             }
 
+            val isSignatureMismatch = item.signatureStatus == SignatureVerificationStatus.MISMATCH
             val primaryLabel = when {
                 item.downloadState is AuroraDownloadState.Ready ->
                     stringResource(R.string.aurora_catalog_action_install_now)
@@ -656,7 +696,8 @@ private fun ModuleCatalogCard(
             CatalogDownloadActionArea(
                 downloadState = item.downloadState,
                 primaryLabel = primaryLabel,
-                isHighlightPrimary = item.status != ModuleCompatibilityStatus.UP_TO_DATE,
+                isHighlightPrimary = isSignatureMismatch || item.status != ModuleCompatibilityStatus.UP_TO_DATE,
+                isErrorHighlight = isSignatureMismatch,
                 onDownloadAndInstall = onDownloadAndInstall,
                 onDownloadAndSave = onDownloadAndSave,
                 onCancelDownload = onCancelDownload,
@@ -751,6 +792,11 @@ private fun TargetCatalogCard(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                SignatureStatusPill(signatureStatus = item.signatureStatus)
+            }
+
+            if (item.signatureStatus == SignatureVerificationStatus.MISMATCH) {
+                SignatureMismatchInlineNotice()
             }
 
             VersionSummaryBlock(
@@ -779,6 +825,7 @@ private fun TargetCatalogCard(
                 )
             }
 
+            val isSignatureMismatch = item.signatureStatus == SignatureVerificationStatus.MISMATCH
             val primaryLabel = when {
                 item.downloadState is AuroraDownloadState.Ready &&
                     item.status == TargetCompatibilityStatus.NEEDS_DOWNGRADE ->
@@ -799,8 +846,8 @@ private fun TargetCatalogCard(
             CatalogDownloadActionArea(
                 downloadState = item.downloadState,
                 primaryLabel = primaryLabel,
-                isHighlightPrimary = item.status == TargetCompatibilityStatus.NEEDS_DOWNGRADE,
-                isErrorHighlight = item.status == TargetCompatibilityStatus.NEEDS_DOWNGRADE,
+                isHighlightPrimary = isSignatureMismatch || item.status == TargetCompatibilityStatus.NEEDS_DOWNGRADE,
+                isErrorHighlight = isSignatureMismatch || item.status == TargetCompatibilityStatus.NEEDS_DOWNGRADE,
                 onDownloadAndInstall = onDownloadAndInstall,
                 onDownloadAndSave = onDownloadAndSave,
                 onCancelDownload = onCancelDownload,
@@ -808,6 +855,41 @@ private fun TargetCatalogCard(
                 onSaveReady = onSaveReady,
             )
         }
+    }
+}
+
+@Composable
+private fun SignatureStatusPill(signatureStatus: SignatureVerificationStatus) {
+    when (signatureStatus) {
+        SignatureVerificationStatus.VERIFIED -> StatusPill(
+            text = stringResource(R.string.aurora_catalog_signature_verified),
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+
+        SignatureVerificationStatus.MISMATCH -> StatusPill(
+            text = stringResource(R.string.aurora_catalog_signature_mismatch_badge),
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        )
+
+        SignatureVerificationStatus.UNVERIFIED -> Unit
+    }
+}
+
+@Composable
+private fun SignatureMismatchInlineNotice() {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(
+            text = stringResource(R.string.aurora_catalog_signature_mismatch_desc),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        )
     }
 }
 

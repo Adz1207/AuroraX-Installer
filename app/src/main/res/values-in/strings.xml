@@ -1119,4 +1119,8 @@
     <string name="aurora_catalog_error_invalid_url">URL unduhan tidak valid</string>
     <string name="aurora_catalog_error_checksum">Checksum SHA-256 tidak cocok — file dibatalkan</string>
     <string name="aurora_catalog_error_storage">Gagal menulis file unduhan ke penyimpanan</string>
+    <string name="aurora_catalog_signature_verified">Original ✓</string>
+    <string name="aurora_catalog_signature_mismatch_badge">Bukan Original</string>
+    <string name="aurora_catalog_signature_alert_title">%1$d aplikasi terpasang bukan APK original (signature tidak cocok)</string>
+    <string name="aurora_catalog_signature_mismatch_desc">Signature APK yang terpasang tidak cocok dengan rilis original (kemungkinan APK mod/clone/re-sign). Hapus aplikasi lama terlebih dahulu, lalu pasang versi original dari sini.</string>
 </resources>

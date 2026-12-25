@@ -58,6 +58,7 @@ data class AuroraCatalogModule(
     val changelog: String = "",
     val downloadUrl: String,
     val sha256: String? = null,
+    val signingCertSha256: String? = null,
 )
 
 @Serializable
@@ -73,6 +74,7 @@ data class AuroraCatalogTarget(
     val sizeBytes: Long = 0L,
     val downloadUrl: String,
     val sha256: String? = null,
+    val signingCertSha256: String? = null,
     val note: String = "",
 )
 
@@ -80,7 +82,14 @@ data class InstalledPackageStatus(
     val isInstalled: Boolean,
     val versionName: String? = null,
     val versionCode: Long? = null,
+    val signingCertSha256s: Set<String> = emptySet(),
 )
+
+enum class SignatureVerificationStatus {
+    UNVERIFIED,
+    VERIFIED,
+    MISMATCH,
+}
 
 enum class ModuleCompatibilityStatus {
     NOT_INSTALLED,
@@ -160,6 +169,38 @@ fun evaluateTargetStatus(
         target.minSupportedVersionCode != null && installed.versionCode < target.minSupportedVersionCode ->
             TargetCompatibilityStatus.NEEDS_UPDATE
         else -> TargetCompatibilityStatus.COMPATIBLE
+    }
+}
+
+fun normalizeSha256Fingerprint(raw: String?): String =
+    raw.orEmpty()
+        .replace(":", "")
+        .replace("-", "")
+        .replace(Regex("\\s+"), "")
+        .lowercase(Locale.ROOT)
+
+fun evaluateInstalledSignature(
+    expectedCertSha256: String?,
+    installed: InstalledPackageStatus,
+): SignatureVerificationStatus {
+    if (!installed.isInstalled) return SignatureVerificationStatus.UNVERIFIED
+    val expectedSet = expectedCertSha256
+        .orEmpty()
+        .split(',', ';')
+        .map { normalizeSha256Fingerprint(it) }
+        .filter { it.isNotEmpty() }
+        .toSet()
+    if (expectedSet.isEmpty()) return SignatureVerificationStatus.UNVERIFIED
+    if (installed.signingCertSha256s.isEmpty()) return SignatureVerificationStatus.MISMATCH
+
+    val actualNormalized = installed.signingCertSha256s
+        .map { normalizeSha256Fingerprint(it) }
+        .filter { it.isNotEmpty() }
+        .toSet()
+    return if (actualNormalized.any { it in expectedSet }) {
+        SignatureVerificationStatus.VERIFIED
+    } else {
+        SignatureVerificationStatus.MISMATCH
     }
 }
 

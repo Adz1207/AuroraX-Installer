@@ -160,4 +160,53 @@ class AuroraCatalogPolicyTest {
         assertTrue(parsed.targets.isNotEmpty())
         assertTrue(parsed.targets.all { it.maxSupportedVersionCode > 0L && it.downloadUrl.isNotBlank() })
     }
+
+    @Test
+    fun evaluateInstalledSignatureDetectsOriginalAndModifiedApks() {
+        val officialCert = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+        val officialColonUpper = officialCert.chunked(2).joinToString(":").uppercase()
+        val modCert = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+
+        assertEquals(officialCert, normalizeSha256Fingerprint(officialColonUpper))
+
+        assertEquals(
+            SignatureVerificationStatus.UNVERIFIED,
+            evaluateInstalledSignature(officialCert, InstalledPackageStatus(isInstalled = false)),
+        )
+        assertEquals(
+            SignatureVerificationStatus.UNVERIFIED,
+            evaluateInstalledSignature(
+                "",
+                InstalledPackageStatus(isInstalled = true, versionCode = 1L, signingCertSha256s = setOf(officialCert)),
+            ),
+        )
+        assertEquals(
+            SignatureVerificationStatus.VERIFIED,
+            evaluateInstalledSignature(
+                officialColonUpper,
+                InstalledPackageStatus(isInstalled = true, versionCode = 1L, signingCertSha256s = setOf(officialCert)),
+            ),
+        )
+        assertEquals(
+            SignatureVerificationStatus.VERIFIED,
+            evaluateInstalledSignature(
+                "000000,$officialColonUpper",
+                InstalledPackageStatus(isInstalled = true, versionCode = 1L, signingCertSha256s = setOf(officialCert)),
+            ),
+        )
+        assertEquals(
+            SignatureVerificationStatus.MISMATCH,
+            evaluateInstalledSignature(
+                officialCert,
+                InstalledPackageStatus(isInstalled = true, versionCode = 1L, signingCertSha256s = setOf(modCert)),
+            ),
+        )
+        assertEquals(
+            SignatureVerificationStatus.MISMATCH,
+            evaluateInstalledSignature(
+                officialCert,
+                InstalledPackageStatus(isInstalled = true, versionCode = 1L, signingCertSha256s = emptySet()),
+            ),
+        )
+    }
 }

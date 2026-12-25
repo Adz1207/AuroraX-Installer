@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25T12:15:00Z",
+  "updatedAt": "2026-12-25T12:55:00Z",
   "module": {
     "id": "aurora-xposed-module",
     "name": "Aurora Module",
@@ -12,7 +12,8 @@
     "sizeBytes": 6596033,
     "changelog": "Rilis modul Xposed API 102.",
     "downloadUrl": "https://dl.getauroramodule.my.id/module/AURORA-17.12.1-(170120010)-release.apk",
-    "sha256": ""
+    "sha256": "470be88a21fceddeee740674cf2100d31d7c15e8794bc9c3be54d672aad56857",
+    "signingCertSha256": "b7fcdef413681bfe09df6261052f718457982645263f737b7b0b3b3a1b4f54d9"
   },
   "targets": [
     {
@@ -26,7 +27,8 @@
       "format": "apkm",
       "sizeBytes": 113823724,
       "downloadUrl": "https://dl.getauroramodule.my.id/targets/gopartner/gopartner-1.142.3.apkm",
-      "sha256": "",
+      "sha256": "89ab9bc4a1756c653d380568f27240e35b300205a7473504f7f5b491eadc2ccd",
+      "signingCertSha256": "11dc8731c3a747f90ebd8a539385e1213531a1da9cfdeb1522eb4724fd9675de",
       "note": "Jika versi terbaru dari Play Store belum didukung modul, downgrade sementara ke versi ini lalu matikan auto-update Play Store."
     },
     {
@@ -40,7 +42,8 @@
       "format": "apkm",
       "sizeBytes": 175558673,
       "downloadUrl": "https://dl.getauroramodule.my.id/targets/grabdriver/grabdriver-5.467.0.apkm",
-      "sha256": "",
+      "sha256": "e7a3de79a180394f4ca3f4ac95647eb2115ee385f5ddef1a98b83de6ffdee559",
+      "signingCertSha256": "74a6812e08f35a2c8bfbc0230c2ea7465bb02b1c7a4da7226d82a742b1367cd6",
       "note": "Jika versi terbaru dari Play Store belum didukung modul, downgrade sementara ke versi ini lalu matikan auto-update Play Store."
     },
     {
@@ -54,7 +57,8 @@
       "format": "apkm",
       "sizeBytes": 197769949,
       "downloadUrl": "https://dl.getauroramodule.my.id/targets/shopeedriver/shopeedriver-8.28.0.apkm",
-      "sha256": "",
+      "sha256": "daa30d43410b8aa10a11683f4ef8907ab0a7f49deac8b8eeef49a3d12f2f1ec7",
+      "signingCertSha256": "3f13abced33eb0dcbdfb8e3debbc987c2d543b20b1d77e3e5866008ab1135a0d",
       "note": "Jika versi terbaru dari Play Store belum didukung modul, downgrade sementara ke versi ini lalu matikan auto-update Play Store."
     }
   ]

@@ -8,6 +8,7 @@ import com.rosan.installer.domain.aurora.catalog.AuroraCatalogTarget
 import com.rosan.installer.domain.aurora.catalog.AuroraDownloadState
 import com.rosan.installer.domain.aurora.catalog.InstalledPackageStatus
 import com.rosan.installer.domain.aurora.catalog.ModuleCompatibilityStatus
+import com.rosan.installer.domain.aurora.catalog.SignatureVerificationStatus
 import com.rosan.installer.domain.aurora.catalog.TargetCompatibilityStatus
 import com.rosan.installer.domain.settings.model.config.Authorizer
 import java.util.Locale
@@ -16,6 +17,7 @@ data class AuroraModuleUiItem(
     val entry: AuroraCatalogModule,
     val installed: InstalledPackageStatus,
     val status: ModuleCompatibilityStatus,
+    val signatureStatus: SignatureVerificationStatus = SignatureVerificationStatus.UNVERIFIED,
     val downloadState: AuroraDownloadState = AuroraDownloadState.Idle,
 )
 
@@ -23,6 +25,7 @@ data class AuroraTargetUiItem(
     val entry: AuroraCatalogTarget,
     val installed: InstalledPackageStatus,
     val status: TargetCompatibilityStatus,
+    val signatureStatus: SignatureVerificationStatus = SignatureVerificationStatus.UNVERIFIED,
     val downloadState: AuroraDownloadState = AuroraDownloadState.Idle,
 )
 
@@ -38,6 +41,10 @@ data class AuroraCatalogUiState(
 ) {
     val needsDowngradeCount: Int
         get() = targetItems.count { it.status == TargetCompatibilityStatus.NEEDS_DOWNGRADE }
+
+    val signatureMismatchCount: Int
+        get() = (if (moduleItem?.signatureStatus == SignatureVerificationStatus.MISMATCH) 1 else 0) +
+            targetItems.count { it.signatureStatus == SignatureVerificationStatus.MISMATCH }
 
     val hasLoadedContent: Boolean
         get() = moduleItem != null || targetItems.isNotEmpty()

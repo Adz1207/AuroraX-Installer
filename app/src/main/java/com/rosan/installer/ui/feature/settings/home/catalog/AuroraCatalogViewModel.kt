@@ -11,6 +11,7 @@ import com.rosan.installer.domain.aurora.catalog.AuroraCatalogException
 import com.rosan.installer.domain.aurora.catalog.AuroraCatalogRepository
 import com.rosan.installer.domain.aurora.catalog.AuroraDownloadState
 import com.rosan.installer.domain.aurora.catalog.buildDownloadFileName
+import com.rosan.installer.domain.aurora.catalog.evaluateInstalledSignature
 import com.rosan.installer.domain.aurora.catalog.evaluateModuleStatus
 import com.rosan.installer.domain.aurora.catalog.evaluateTargetStatus
 import com.rosan.installer.domain.settings.repository.AppSettingsRepository
@@ -141,6 +142,7 @@ class AuroraCatalogViewModel(
             val module = catalog.module?.let { entry ->
                 val installed = catalogRepository.queryInstalledStatus(entry.packageName)
                 val status = evaluateModuleStatus(entry, installed)
+                val signatureStatus = evaluateInstalledSignature(entry.signingCertSha256, installed)
                 val downloadState = resolveExistingDownloadState(
                     itemId = entry.id,
                     packageName = entry.packageName,
@@ -152,6 +154,7 @@ class AuroraCatalogViewModel(
                     entry = entry,
                     installed = installed,
                     status = status,
+                    signatureStatus = signatureStatus,
                     downloadState = downloadState,
                 )
             }
@@ -159,6 +162,7 @@ class AuroraCatalogViewModel(
             val targets = catalog.targets.map { entry ->
                 val installed = catalogRepository.queryInstalledStatus(entry.packageName)
                 val status = evaluateTargetStatus(entry, installed)
+                val signatureStatus = evaluateInstalledSignature(entry.signingCertSha256, installed)
                 val downloadState = resolveExistingDownloadState(
                     itemId = entry.id,
                     packageName = entry.packageName,
@@ -170,6 +174,7 @@ class AuroraCatalogViewModel(
                     entry = entry,
                     installed = installed,
                     status = status,
+                    signatureStatus = signatureStatus,
                     downloadState = downloadState,
                 )
             }
