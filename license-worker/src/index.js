@@ -116,6 +116,7 @@ async function handleActivate(request, env) {
 
   const tokenResult = await issueSignedToken(env, {
     keyCode,
+    tier: row.tier || "paid",
     deviceId,
     sessionId: newSessionId,
     expiresAt: row.expires_at,
@@ -183,6 +184,7 @@ async function handleVerify(request, env) {
 
   const tokenResult = await issueSignedToken(env, {
     keyCode,
+    tier: row.tier || "paid",
     deviceId,
     sessionId,
     expiresAt: row.expires_at,
@@ -569,12 +571,13 @@ async function sendTelegramMessage(env, chatId, htmlText) {
 // ECDSA P-256 Token Signing (ASN.1 DER output for Java/Android JCA compatibility)
 // ---------------------------------------------------------------------------
 
-async function issueSignedToken(env, { keyCode, deviceId, sessionId, expiresAt, now }) {
+async function issueSignedToken(env, { keyCode, tier = "paid", deviceId, sessionId, expiresAt, now }) {
   const graceUntil = Math.min(expiresAt, now + GRACE_PERIOD_MS);
   const payload = {
     v: 1,
     key: keyCode,
     maskedKey: maskLicenseKey(keyCode),
+    tier: tier === "member" ? "member" : "paid",
     deviceId,
     sessionId,
     issuedAt: now,
@@ -815,6 +818,106 @@ async function handleAdminApi(request, url, env) {
     return jsonResponse({ ok: true, keyCode, unbound: true });
   }
 
+  if (path === "/v1/admin/licenses/member-claim" && request.method === "POST") {
+    await ensureMemberColumns(env);
+    const body = await readJsonBody(request);
+    const tgUserId = String(body?.telegramUserId || "").trim();
+    const tgUsername = String(body?.telegramUsername || "").trim().replace(/^@+/, "").slice(0, 64);
+    const durationDays = body?.durationDays !== undefined ? parseInt(body.durationDays, 10) : 30;
+    if (!tgUserId || !/^\d+$/.test(tgUserId) || !Number.isFinite(durationDays) || durationDays < 1 || durationDays > 365) {
+      return jsonResponse({ ok: false, error: "INVALID_PARAMETERS" }, 400);
+    }
+
+    const note = tgUsername ? `Member @${tgUsername}` : `Member #${tgUserId}`;
+    const existing = await env.DB.prepare("SELECT * FROM licenses WHERE telegram_user_id = ?")
+      .bind(tgUserId)
+      .first();
+
+    if (existing) {
+      const remainingMs = existing.expires_at - now;
+      const shouldRenew = existing.status === "revoked" || remainingMs <= 3 * DAY_MS;
+      const newExpiresAt = shouldRenew ? now + durationDays * DAY_MS : existing.expires_at;
+
+      if (shouldRenew || existing.note !== note) {
+        await env.DB.prepare(
+          `UPDATE licenses
+           SET status = 'active',
+               tier = 'member',
+               duration_days = ?,
+               expires_at = ?,
+               note = ?,
+               updated_at = ?
+           WHERE key_code = ?`
+        )
+          .bind(durationDays, newExpiresAt, note, now, existing.key_code)
+          .run();
+      }
+
+      return jsonResponse({
+        ok: true,
+        action: shouldRenew ? "renewed" : "existing",
+        license: {
+          keyCode: existing.key_code,
+          tier: "member",
+          status: "ACTIVE",
+          expiresAt: newExpiresAt,
+          expiresAtWib: formatWib(newExpiresAt),
+          remainingDays: Math.max(0, Math.ceil((newExpiresAt - now) / DAY_MS)),
+          activeDeviceName: existing.active_device_name || null,
+        },
+      });
+    }
+
+    const expiresAt = now + durationDays * DAY_MS;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const keyCode = generateLicenseKey();
+      try {
+        await env.DB.prepare(
+          `INSERT INTO licenses (key_code, status, tier, telegram_user_id, duration_days, expires_at, switch_count, note, created_at, updated_at)
+           VALUES (?, 'active', 'member', ?, ?, ?, 0, ?, ?, ?)`
+        )
+          .bind(keyCode, tgUserId, durationDays, expiresAt, note, now, now)
+          .run();
+        return jsonResponse({
+          ok: true,
+          action: "created",
+          license: {
+            keyCode,
+            tier: "member",
+            status: "ACTIVE",
+            expiresAt,
+            expiresAtWib: formatWib(expiresAt),
+            remainingDays: durationDays,
+            activeDeviceName: null,
+          },
+        });
+      } catch (err) {
+        if (attempt === 4) throw err;
+      }
+    }
+    return jsonResponse({ ok: false, error: "CREATE_FAILED" }, 500);
+  }
+
+  if (path === "/v1/admin/licenses/members" && request.method === "GET") {
+    await ensureMemberColumns(env);
+    const { results } = await env.DB.prepare(
+      `SELECT key_code, telegram_user_id, expires_at, active_device_name, note
+       FROM licenses
+       WHERE tier = 'member' AND status = 'active' AND telegram_user_id IS NOT NULL AND expires_at > ?
+       ORDER BY created_at DESC`
+    )
+      .bind(now)
+      .all();
+    const members = (results || []).map((r) => ({
+      keyCode: r.key_code,
+      telegramUserId: r.telegram_user_id,
+      expiresAt: r.expires_at,
+      activeDeviceName: r.active_device_name || null,
+      note: r.note || "",
+    }));
+    return jsonResponse({ ok: true, count: members.length, members });
+  }
+
   if (path === "/v1/admin/licenses/info" && (request.method === "GET" || request.method === "POST")) {
     let rawKey = url.searchParams.get("key") || "";
     if (!rawKey && request.method === "POST") {
@@ -831,6 +934,8 @@ async function handleAdminApi(request, url, env) {
       ok: true,
       license: {
         keyCode: row.key_code,
+        tier: row.tier || "paid",
+        telegramUserId: row.telegram_user_id || null,
         status: effectiveStatus,
         durationDays: row.duration_days,
         expiresAt: row.expires_at,
@@ -851,24 +956,26 @@ async function handleAdminApi(request, url, env) {
     let stmt;
     if (filter === "expired") {
       stmt = env.DB.prepare(
-        "SELECT key_code, status, expires_at, active_device_name, switch_count, note FROM licenses WHERE status = 'active' AND expires_at <= ? ORDER BY created_at DESC LIMIT ?"
+        "SELECT * FROM licenses WHERE status = 'active' AND expires_at <= ? ORDER BY created_at DESC LIMIT ?"
       ).bind(now, limit);
     } else if (filter === "revoked") {
       stmt = env.DB.prepare(
-        "SELECT key_code, status, expires_at, active_device_name, switch_count, note FROM licenses WHERE status = 'revoked' ORDER BY created_at DESC LIMIT ?"
+        "SELECT * FROM licenses WHERE status = 'revoked' ORDER BY created_at DESC LIMIT ?"
       ).bind(limit);
     } else if (filter === "all") {
       stmt = env.DB.prepare(
-        "SELECT key_code, status, expires_at, active_device_name, switch_count, note FROM licenses ORDER BY created_at DESC LIMIT ?"
+        "SELECT * FROM licenses ORDER BY created_at DESC LIMIT ?"
       ).bind(limit);
     } else {
       stmt = env.DB.prepare(
-        "SELECT key_code, status, expires_at, active_device_name, switch_count, note FROM licenses WHERE status = 'active' AND expires_at > ? ORDER BY created_at DESC LIMIT ?"
+        "SELECT * FROM licenses WHERE status = 'active' AND expires_at > ? ORDER BY created_at DESC LIMIT ?"
       ).bind(now, limit);
     }
     const { results } = await stmt.all();
     const items = (results || []).map((r) => ({
       keyCode: r.key_code,
+      tier: r.tier || "paid",
+      telegramUserId: r.telegram_user_id || null,
       status: r.status === "revoked" ? "REVOKED" : r.expires_at <= now ? "EXPIRED" : "ACTIVE",
       expiresAt: r.expires_at,
       expiresAtWib: formatWib(r.expires_at),
@@ -905,6 +1012,30 @@ async function handleAdminApi(request, url, env) {
   }
 
   return jsonResponse({ ok: false, error: "NOT_FOUND" }, 404);
+}
+
+let memberSchemaMigrated = false;
+
+async function ensureMemberColumns(env) {
+  if (memberSchemaMigrated) return;
+  try {
+    await env.DB.prepare("ALTER TABLE licenses ADD COLUMN tier TEXT NOT NULL DEFAULT 'paid'").run();
+  } catch {
+    // Column already exists
+  }
+  try {
+    await env.DB.prepare("ALTER TABLE licenses ADD COLUMN telegram_user_id TEXT").run();
+  } catch {
+    // Column already exists
+  }
+  try {
+    await env.DB.prepare(
+      "CREATE UNIQUE INDEX IF NOT EXISTS idx_licenses_tg_member ON licenses(telegram_user_id) WHERE telegram_user_id IS NOT NULL"
+    ).run();
+  } catch {
+    // Index already exists
+  }
+  memberSchemaMigrated = true;
 }
 
 function constantTimeEqual(a, b) {

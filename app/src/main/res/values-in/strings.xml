@@ -1145,10 +1145,11 @@
     <string name="aurora_catalog_action_flash_now">Flash Sekarang</string>
     <string name="aurora_catalog_action_download_zip">Unduh ZIP</string>
     <string name="aurora_catalog_action_save_zip">Simpan ZIP</string>
-    <string name="aurora_license_gate_title">Lisensi Berlangganan (Non-Member)</string>
-    <string name="aurora_license_gate_desc">Bukan member Aurora? Masukkan kode lisensi langganan Anda di bawah. 1 lisensi berlaku untuk 1 perangkat aktif &amp; bebas berpindah perangkat kapan saja.</string>
-    <string name="aurora_license_key_label">Kode lisensi</string>
-    <string name="aurora_license_activate_btn">Aktifkan Lisensi</string>
+    <string name="aurora_license_gate_title">Aktivasi Akses AuroraX</string>
+    <string name="aurora_license_gate_desc">Member aktif Aurora dapat klaim kode akses gratis lewat Bot Telegram Aurora (/klaim). Pengguna non-member dapat memasukkan kode lisensi berlangganan dari admin. 1 kode berlaku untuk 1 HP aktif &amp; bebas pindah perangkat kapan saja.</string>
+    <string name="aurora_license_member_claim_hint">com.aurora.maps terdeteksi di HP ini, namun verifikasi member aktif sekarang membutuhkan kode akses pribadi yang diklaim lewat perintah /klaim di Bot Telegram Aurora.</string>
+    <string name="aurora_license_key_label">Kode akses / lisensi</string>
+    <string name="aurora_license_activate_btn">Aktifkan Akses</string>
     <string name="aurora_license_activating">Mengaktifkan…</string>
     <string name="aurora_license_err_invalid_key">Kode lisensi tidak valid. Periksa kembali kode dari admin.</string>
     <string name="aurora_license_err_revoked">Lisensi ini telah dicabut oleh admin.</string>
@@ -1160,6 +1161,7 @@
     <string name="aurora_license_err_internet_disabled">Akses internet di pengaturan aplikasi dimatikan. Aktifkan internet terlebih dahulu untuk memverifikasi lisensi.</string>
     <string name="aurora_license_err_network">Gagal terhubung ke server lisensi. Periksa koneksi internet Anda lalu coba lagi.</string>
     <string name="aurora_license_err_server">Server lisensi sedang mengalami gangguan. Silakan coba lagi beberapa saat.</string>
+    <string name="aurora_license_home_member_title">Akses Member Aurora Aktif</string>
     <string name="aurora_license_home_title">Lisensi Berlangganan Aktif</string>
     <string name="aurora_license_home_summary">Kode: %1$s · Berlaku s/d %2$s (%3$d hari tersisa)</string>
     <string name="aurora_license_home_switch_note">1 perangkat aktif · Bebas pindah perangkat kapan saja</string>

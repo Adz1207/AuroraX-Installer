@@ -32,6 +32,7 @@ data class AuroraLicenseTokenPayload(
     val v: Int = 1,
     val key: String,
     val maskedKey: String = "",
+    val tier: String = "paid",
     val deviceId: String,
     val sessionId: String,
     val issuedAt: Long = 0L,
@@ -42,12 +43,16 @@ data class AuroraLicenseTokenPayload(
 data class AuroraLicenseInfo(
     val licenseKey: String,
     val maskedKey: String,
+    val tier: String = "paid",
     val deviceId: String,
     val sessionId: String,
     val expiresAtEpochMs: Long,
     val graceUntilEpochMs: Long,
     val lastVerifiedEpochMs: Long,
 ) {
+    val isMemberTier: Boolean
+        get() = tier.equals("member", ignoreCase = true)
+
     fun remainingDays(nowMs: Long = System.currentTimeMillis()): Int =
         AuroraLicenseConfig.computeRemainingDays(expiresAtEpochMs, nowMs)
 
@@ -141,6 +146,7 @@ fun verifySignedLicenseToken(
         info = AuroraLicenseInfo(
             licenseKey = payload.key,
             maskedKey = payload.maskedKey.ifBlank { maskLicenseKey(payload.key) },
+            tier = payload.tier.ifBlank { "paid" },
             deviceId = payload.deviceId,
             sessionId = payload.sessionId,
             expiresAtEpochMs = payload.expiresAt,

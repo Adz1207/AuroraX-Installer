@@ -112,37 +112,49 @@ class AuroraLicensePolicyTest {
     }
 
     @Test
-    fun accessSnapshotAuthorizesBothAuroraMembersAndLicensedNonMembers() {
-        val sampleLicense = AuroraLicenseInfo(
+    fun accessSnapshotRequiresVerifiedLicenseForBothMembersAndSubscribers() {
+        val paidLicense = AuroraLicenseInfo(
             licenseKey = "AURORA-ABCD-1234-WXYZ",
             maskedKey = "AURORA-****-****-WXYZ",
+            tier = "paid",
             deviceId = "dev-1",
             sessionId = "sess-1",
             expiresAtEpochMs = 2_000_000_000_000L,
             graceUntilEpochMs = 1_900_000_000_000L,
             lastVerifiedEpochMs = 1_800_000_000_000L,
         )
+        val memberLicense = paidLicense.copy(tier = "member")
 
         val nonMemberLicensed = AuroraAccessSnapshot(
             activeRootModules = emptyList(),
             isAuroraPackageInstalled = false,
             isAuroraPackageEnabled = false,
             rootAccessGranted = false,
-            licenseInfo = sampleLicense,
+            licenseInfo = paidLicense,
         )
         assertTrue(nonMemberLicensed.isAuthorized)
         assertEquals(AuroraAccessGrantType.LICENSE_KEY, nonMemberLicensed.grantType)
         assertIs<AuroraAccessState.Authorized>(evaluateAuroraAccess(nonMemberLicensed))
 
-        val memberWithoutLicense = AuroraAccessSnapshot(
+        val verifiedMember = AuroraAccessSnapshot(
             activeRootModules = listOf("zygisk_vector"),
             isAuroraPackageInstalled = true,
             isAuroraPackageEnabled = true,
             rootAccessGranted = true,
+            licenseInfo = memberLicense,
         )
-        assertTrue(memberWithoutLicense.isAuthorized)
-        assertEquals(AuroraAccessGrantType.AURORA_MEMBER, memberWithoutLicense.grantType)
-        assertIs<AuroraAccessState.Authorized>(evaluateAuroraAccess(memberWithoutLicense))
+        assertTrue(verifiedMember.isAuthorized)
+        assertEquals(AuroraAccessGrantType.AURORA_MEMBER, verifiedMember.grantType)
+        assertIs<AuroraAccessState.Authorized>(evaluateAuroraAccess(verifiedMember))
+
+        val unverifiedInstallOnly = AuroraAccessSnapshot(
+            activeRootModules = listOf("zygisk_vector"),
+            isAuroraPackageInstalled = true,
+            isAuroraPackageEnabled = true,
+            rootAccessGranted = true,
+            licenseInfo = null,
+        )
+        assertIs<AuroraAccessState.Denied>(evaluateAuroraAccess(unverifiedInstallOnly))
 
         val denied = AuroraAccessSnapshot(
             activeRootModules = emptyList(),

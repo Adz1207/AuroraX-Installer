@@ -1195,10 +1195,11 @@
     <string name="aurora_catalog_action_flash_now">Flash Now</string>
     <string name="aurora_catalog_action_download_zip">Download ZIP</string>
     <string name="aurora_catalog_action_save_zip">Save ZIP</string>
-    <string name="aurora_license_gate_title">Non-Member Subscription License</string>
-    <string name="aurora_license_gate_desc">Not an Aurora member? Enter your subscription license key below. One license works on 1 active device and you are free to switch devices anytime.</string>
-    <string name="aurora_license_key_label">License key</string>
-    <string name="aurora_license_activate_btn">Activate License</string>
+    <string name="aurora_license_gate_title">AuroraX Access Activation</string>
+    <string name="aurora_license_gate_desc">Active Aurora members can claim a free access code via the Aurora Telegram Bot (/klaim). Non-members can enter a subscription license key from the admin. One key works on 1 active device and you can switch devices anytime.</string>
+    <string name="aurora_license_member_claim_hint">com.aurora.maps is detected on this device, but active member verification now requires a personal access code claimed via /klaim in the Aurora Telegram Bot.</string>
+    <string name="aurora_license_key_label">Access / license key</string>
+    <string name="aurora_license_activate_btn">Activate Access</string>
     <string name="aurora_license_activating">Activating…</string>
     <string name="aurora_license_err_invalid_key">Invalid license key. Please double-check the code from your admin.</string>
     <string name="aurora_license_err_revoked">This license key has been revoked by the administrator.</string>
@@ -1210,6 +1211,7 @@
     <string name="aurora_license_err_internet_disabled">In-app internet access is disabled. Re-enable internet access or verify your license online.</string>
     <string name="aurora_license_err_network">Could not reach the license server. Check your internet connection and try again.</string>
     <string name="aurora_license_err_server">License server error. Please try again in a moment.</string>
+    <string name="aurora_license_home_member_title">Active Aurora Member Access</string>
     <string name="aurora_license_home_title">Active Subscription License</string>
     <string name="aurora_license_home_summary">Key: %1$s · Valid until %2$s (%3$d days left)</string>
     <string name="aurora_license_home_switch_note">1 active device · Free to switch devices anytime</string>

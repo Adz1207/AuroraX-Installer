@@ -35,21 +35,24 @@ data class AuroraAccessSnapshot(
     val hasActiveAuroraPackage: Boolean
         get() = isAuroraPackageInstalled && isAuroraPackageEnabled
 
-    val isAuroraMember: Boolean
+    val hasLocalAuroraEnvironment: Boolean
         get() = hasActiveRootModule && hasActiveAuroraPackage
+
+    val isAuroraMember: Boolean
+        get() = licenseInfo?.isMemberTier == true
 
     val hasActiveLicense: Boolean
         get() = licenseInfo != null
 
     val grantType: AuroraAccessGrantType?
         get() = when {
-            isAuroraMember -> AuroraAccessGrantType.AURORA_MEMBER
-            hasActiveLicense -> AuroraAccessGrantType.LICENSE_KEY
-            else -> null
+            licenseInfo == null -> null
+            licenseInfo.isMemberTier -> AuroraAccessGrantType.AURORA_MEMBER
+            else -> AuroraAccessGrantType.LICENSE_KEY
         }
 
     val isAuthorized: Boolean
-        get() = isAuroraMember || hasActiveLicense
+        get() = hasActiveLicense
 }
 
 sealed interface AuroraAccessState {

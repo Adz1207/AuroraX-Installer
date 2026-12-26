@@ -47,7 +47,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosan.installer.R
 import com.rosan.installer.core.env.DeviceConfig
-import com.rosan.installer.domain.aurora.AuroraAccessGrantType
 import com.rosan.installer.domain.aurora.license.AuroraLicenseInfo
 import com.rosan.installer.domain.settings.model.config.Authorizer
 import com.rosan.installer.domain.settings.model.preferences.RootMode
@@ -198,7 +197,7 @@ fun MiuixHomePage(
                 }
 
                 val activeLicense = uiState.licenseInfo
-                if (uiState.accessGrantType == AuroraAccessGrantType.LICENSE_KEY && activeLicense != null) {
+                if (activeLicense != null) {
                     item {
                         MiuixAuroraLicenseStatusCard(
                             licenseInfo = activeLicense,
@@ -555,7 +554,13 @@ private fun MiuixAuroraLicenseStatusCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = stringResource(R.string.aurora_license_home_title),
+                text = stringResource(
+                    if (licenseInfo.isMemberTier) {
+                        R.string.aurora_license_home_member_title
+                    } else {
+                        R.string.aurora_license_home_title
+                    },
+                ),
                 style = MiuixTheme.textStyles.headline2,
                 fontWeight = FontWeight.SemiBold,
             )

@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +23,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -60,7 +58,6 @@ import com.rosan.installer.domain.aurora.AuroraAccessSnapshot
 import com.rosan.installer.domain.aurora.AuroraAccessState
 import com.rosan.installer.domain.aurora.AuroraAccessVerifier
 import com.rosan.installer.domain.aurora.license.AuroraLicenseErrorType
-import com.rosan.installer.domain.aurora.license.AuroraLicenseResult
 import com.rosan.installer.ui.core.icons.AppIcons
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -199,55 +196,7 @@ fun AuroraAccessDeniedScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    val rootStatusText = when {
-                        snapshot.hasActiveRootModule -> stringResource(
-                            R.string.aurora_gate_root_active,
-                            snapshot.activeRootModules.joinToString(", "),
-                        )
-
-                        !snapshot.rootAccessGranted -> stringResource(R.string.aurora_gate_root_denied)
-
-                        else -> stringResource(R.string.aurora_gate_root_missing)
-                    }
-                    RequirementRow(
-                        title = stringResource(R.string.aurora_gate_req_root_title),
-                        detail = rootStatusText,
-                        isOk = snapshot.hasActiveRootModule,
-                        isWarning = !snapshot.hasActiveRootModule && !snapshot.rootAccessGranted,
-                    )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                    val pkgStatusText = when {
-                        snapshot.hasActiveAuroraPackage -> stringResource(R.string.aurora_gate_pkg_active)
-                        snapshot.isAuroraPackageInstalled -> stringResource(R.string.aurora_gate_pkg_disabled)
-                        else -> stringResource(R.string.aurora_gate_pkg_missing)
-                    }
-                    RequirementRow(
-                        title = stringResource(R.string.aurora_gate_req_pkg_title),
-                        detail = pkgStatusText,
-                        isOk = snapshot.hasActiveAuroraPackage,
-                        isWarning = snapshot.isAuroraPackageInstalled && !snapshot.isAuroraPackageEnabled,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Subscription License Card for Non-Aurora Members
+            // Primary Access Activation Card (Active Aurora Members via /klaim + Non-Member Subscriptions)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -272,6 +221,21 @@ fun AuroraAccessDeniedScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+
+                    if (snapshot.hasLocalAuroraEnvironment && snapshot.licenseError == null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.aurora_license_member_claim_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
 
                     snapshot.licenseError?.let { errorType ->
                         Surface(
@@ -416,48 +380,4 @@ private fun licenseErrorMessage(
     AuroraLicenseErrorType.INTERNET_DISABLED -> stringResource(R.string.aurora_license_err_internet_disabled)
     AuroraLicenseErrorType.NETWORK_ERROR -> stringResource(R.string.aurora_license_err_network)
     AuroraLicenseErrorType.SERVER_ERROR -> stringResource(R.string.aurora_license_err_server)
-}
-
-@Composable
-private fun RequirementRow(
-    title: String,
-    detail: String,
-    isOk: Boolean,
-    isWarning: Boolean,
-) {
-    val icon = when {
-        isOk -> AppIcons.Active
-        isWarning -> AppIcons.InstallAllowSigUnknown
-        else -> AppIcons.InstallAllowSigMismatch
-    }
-    val tint = when {
-        isOk -> Color(0xFF10B981)
-        isWarning -> Color(0xFFF59E0B)
-        else -> MaterialTheme.colorScheme.error
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(24.dp),
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
 }

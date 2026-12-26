@@ -46,30 +46,18 @@ class AuroraAccessVerifierImpl(
             val current = mutableState.value
             val nowElapsed = SystemClock.elapsedRealtime()
             if (!force && current is AuroraAccessState.Authorized && (nowElapsed - lastVerifiedElapsedMs) < CACHE_TTL_MS) {
-                if (current.snapshot.isAuroraMember) {
-                    val (pkgInstalled, pkgEnabled) = checkAuroraPackageViaPm()
-                    if (pkgInstalled && pkgEnabled) {
-                        return@withLock current
-                    }
-                } else if (current.snapshot.hasActiveLicense) {
-                    val cached = licenseRepository.getCachedLicense()
-                    if (cached is AuroraLicenseResult.Active) {
-                        scheduleBackgroundLicenseCheck(force = false)
-                        return@withLock current
-                    }
+                val cached = licenseRepository.getCachedLicense()
+                if (cached is AuroraLicenseResult.Active) {
+                    scheduleBackgroundLicenseCheck(force = false)
+                    return@withLock current
                 }
             }
 
             mutableState.value = AuroraAccessState.Checking
             val baseSnapshot = probeDeviceStatus()
-            if (baseSnapshot.isAuroraMember) {
-                val result = evaluateAuroraAccess(baseSnapshot)
-                lastVerifiedElapsedMs = SystemClock.elapsedRealtime()
-                mutableState.value = result
-                return@withLock result
-            }
 
-            // Not an Aurora member — evaluate subscription license
+            // Every user (both Aurora members via bot /klaim and non-member subscribers)
+            // must hold a verified ECDSA-signed license token — installing com.aurora.maps alone is insufficient.
             val cachedLicense = licenseRepository.getCachedLicense()
             val resolvedLicense: AuroraLicenseResult? = when {
                 cachedLicense is AuroraLicenseResult.Active -> {
@@ -124,15 +112,13 @@ class AuroraAccessVerifierImpl(
         verifyMutex.withLock {
             val result = licenseRepository.verifyOnline()
             val currentSnapshot = currentSnapshotOrProbe()
-            if (!currentSnapshot.isAuroraMember) {
-                val updatedSnapshot = applyLicenseResult(currentSnapshot, result)
-                val nextState = evaluateAuroraAccess(updatedSnapshot)
-                if (nextState is AuroraAccessState.Authorized) {
-                    lastVerifiedElapsedMs = SystemClock.elapsedRealtime()
-                    lastBackgroundCheckElapsedMs = lastVerifiedElapsedMs
-                }
-                mutableState.value = nextState
+            val updatedSnapshot = applyLicenseResult(currentSnapshot, result)
+            val nextState = evaluateAuroraAccess(updatedSnapshot)
+            if (nextState is AuroraAccessState.Authorized) {
+                lastVerifiedElapsedMs = SystemClock.elapsedRealtime()
+                lastBackgroundCheckElapsedMs = lastVerifiedElapsedMs
             }
+            mutableState.value = nextState
             result
         }
     }
@@ -152,7 +138,6 @@ class AuroraAccessVerifierImpl(
                     is AuroraAccessState.Denied -> state.snapshot
                     AuroraAccessState.Checking -> return@withLock
                 }
-                if (snapshot.isAuroraMember) return@withLock
 
                 when (onlineResult) {
                     is AuroraLicenseResult.Active -> {
