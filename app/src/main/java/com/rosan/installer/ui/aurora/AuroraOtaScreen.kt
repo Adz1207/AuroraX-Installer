@@ -44,11 +44,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.rosan.installer.BuildConfig
 import com.rosan.installer.R
-import com.rosan.installer.domain.aurora.catalog.formatCatalogByteSize
 import com.rosan.installer.domain.aurora.ota.AuroraOtaDownloadState
 import com.rosan.installer.domain.aurora.ota.AuroraOtaErrorType
 import com.rosan.installer.domain.aurora.ota.AuroraOtaRemoteInfo
 import com.rosan.installer.ui.core.icons.AppIcons
+import com.rosan.installer.ui.feature.settings.home.catalog.formatCatalogByteSize
 
 @Composable
 fun AuroraForceUpdateScreen(

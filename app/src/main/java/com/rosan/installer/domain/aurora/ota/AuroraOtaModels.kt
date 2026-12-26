@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 
 object AuroraOtaConfig {
-    const val DEFAULT_OTA_URL: String = "${AuroraLicenseConfig.DEFAULT_API_BASE_URL}/v1/app/version"
+    const val DEFAULT_OTA_URL: String = "${AuroraLicenseConfig.DEFAULT_LICENSE_API_BASE_URL}/v1/app/version"
     const val CACHE_SUBDIR: String = "catalog_downloads"
     const val OTA_APK_FILENAME: String = "aurorax-ota-update.apk"
 }
