@@ -10,6 +10,11 @@ on:
         description: 'Optional version name override (e.g. 26.12)'
         required: false
         default: ''
+      skip_telegram:
+        description: 'Skip posting APK to Telegram (e.g. for OTA-only releases)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -99,8 +104,12 @@ jobs:
           fi
 
           VER="${VERSION_NAME_INPUT:-}"
-          if [ -z "$VER" ] && [ -f "${APK_DIR}/output-metadata.json" ]; then
-            VER=$(jq -r '.elements[0].versionName // empty' "${APK_DIR}/output-metadata.json")
+          VER_CODE=""
+          if [ -f "${APK_DIR}/output-metadata.json" ]; then
+            if [ -z "$VER" ]; then
+              VER=$(jq -r '.elements[0].versionName // empty' "${APK_DIR}/output-metadata.json")
+            fi
+            VER_CODE=$(jq -r '.elements[0].versionCode // empty' "${APK_DIR}/output-metadata.json")
           fi
           if [ -z "$VER" ]; then
             VER=$(date -u +%y.%m)
@@ -112,10 +121,22 @@ jobs:
 
           echo "Renaming ${ORIGINAL_APK} -> ${NEW_APK_PATH}"
           mv "$ORIGINAL_APK" "$NEW_APK_PATH"
+          APK_SHA256=$(sha256sum "$NEW_APK_PATH" | awk '{print $1}')
+          echo "OTA_META versionName=${VER} versionCode=${VER_CODE} sha256=${APK_SHA256} file=${NEW_APK_NAME}"
+
+          {
+            echo "### AuroraX Installer Build Output"
+            echo "- **File:** \`${NEW_APK_NAME}\`"
+            echo "- **versionName:** \`${VER}\`"
+            echo "- **versionCode:** \`${VER_CODE}\`"
+            echo "- **SHA-256:** \`${APK_SHA256}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
           echo "apk_path=${NEW_APK_PATH}" >> "$GITHUB_OUTPUT"
           echo "apk_name=${NEW_APK_NAME}" >> "$GITHUB_OUTPUT"
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VER_CODE}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
           echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Upload AuroraX Installer APK
@@ -128,6 +149,7 @@ jobs:
           archive: false
 
       - name: Send APK to Telegram
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_telegram == true) }}
         env:
           TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
