@@ -38,6 +38,12 @@ export default {
       return jsonResponse({ ok: true });
     }
 
+    // Admin REST API (for integrating with an existing VPS Telegram Bot)
+    // Authenticated via: Authorization: Bearer <ADMIN_API_SECRET>
+    if (path.startsWith("/v1/admin/")) {
+      return handleAdminApi(request, url, env);
+    }
+
     // Client License Endpoints
     if (request.method === "POST") {
       if (path === "/v1/license/activate") {
@@ -702,11 +708,219 @@ async function readJsonBody(request) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Admin REST API (for existing VPS Telegram Bot integration)
+// ---------------------------------------------------------------------------
+
+async function handleAdminApi(request, url, env) {
+  const expectedSecret = String(env.ADMIN_API_SECRET || "").trim();
+  if (!expectedSecret) {
+    return jsonResponse({ ok: false, error: "ADMIN_API_NOT_CONFIGURED" }, 503);
+  }
+  const authHeader = String(request.headers.get("Authorization") || "").trim();
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token || !constantTimeEqual(token, expectedSecret)) {
+    return jsonResponse({ ok: false, error: "UNAUTHORIZED" }, 401);
+  }
+
+  const path = url.pathname;
+  const now = Date.now();
+
+  if (path === "/v1/admin/licenses/generate" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const days = parseInt(body?.days, 10);
+    const count = body?.count !== undefined ? parseInt(body.count, 10) : 1;
+    const note = String(body?.note || "").trim().slice(0, 120);
+    if (!Number.isFinite(days) || days <= 0 || days > 3650 || !Number.isFinite(count) || count < 1 || count > 20) {
+      return jsonResponse({ ok: false, error: "INVALID_PARAMETERS" }, 400);
+    }
+    const created = [];
+    for (let i = 0; i < count; i++) {
+      const item = await createLicense(env, days, note);
+      created.push({
+        keyCode: item.keyCode,
+        expiresAt: item.expiresAt,
+        expiresAtWib: formatWib(item.expiresAt),
+      });
+    }
+    return jsonResponse({
+      ok: true,
+      count: created.length,
+      durationDays: days,
+      note,
+      licenses: created,
+    });
+  }
+
+  if (path === "/v1/admin/licenses/extend" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const keyCode = normalizeLicenseKey(body?.licenseKey);
+    const days = parseInt(body?.days, 10);
+    if (!keyCode || !Number.isFinite(days) || days <= 0 || days > 3650) {
+      return jsonResponse({ ok: false, error: "INVALID_PARAMETERS" }, 400);
+    }
+    const row = await env.DB.prepare("SELECT * FROM licenses WHERE key_code = ?").bind(keyCode).first();
+    if (!row) return jsonResponse({ ok: false, error: "NOT_FOUND" }, 404);
+    const newExpiresAt = Math.max(now, row.expires_at) + days * DAY_MS;
+    await env.DB.prepare(
+      "UPDATE licenses SET expires_at = ?, status = 'active', updated_at = ? WHERE key_code = ?"
+    )
+      .bind(newExpiresAt, now, keyCode)
+      .run();
+    return jsonResponse({
+      ok: true,
+      keyCode,
+      addedDays: days,
+      expiresAt: newExpiresAt,
+      expiresAtWib: formatWib(newExpiresAt),
+    });
+  }
+
+  if (path === "/v1/admin/licenses/revoke" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const keyCode = normalizeLicenseKey(body?.licenseKey);
+    if (!keyCode) return jsonResponse({ ok: false, error: "INVALID_PARAMETERS" }, 400);
+    const res = await env.DB.prepare(
+      "UPDATE licenses SET status = 'revoked', active_device_id = NULL, session_id = NULL, updated_at = ? WHERE key_code = ?"
+    )
+      .bind(now, keyCode)
+      .run();
+    if (!res.meta?.changes) return jsonResponse({ ok: false, error: "NOT_FOUND" }, 404);
+    return jsonResponse({ ok: true, keyCode, status: "revoked" });
+  }
+
+  if (path === "/v1/admin/licenses/unrevoke" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const keyCode = normalizeLicenseKey(body?.licenseKey);
+    if (!keyCode) return jsonResponse({ ok: false, error: "INVALID_PARAMETERS" }, 400);
+    const res = await env.DB.prepare(
+      "UPDATE licenses SET status = 'active', updated_at = ? WHERE key_code = ?"
+    )
+      .bind(now, keyCode)
+      .run();
+    if (!res.meta?.changes) return jsonResponse({ ok: false, error: "NOT_FOUND" }, 404);
+    return jsonResponse({ ok: true, keyCode, status: "active" });
+  }
+
+  if (path === "/v1/admin/licenses/reset" && request.method === "POST") {
+    const body = await readJsonBody(request);
+    const keyCode = normalizeLicenseKey(body?.licenseKey);
+    if (!keyCode) return jsonResponse({ ok: false, error: "INVALID_PARAMETERS" }, 400);
+    const res = await env.DB.prepare(
+      "UPDATE licenses SET active_device_id = NULL, active_device_name = NULL, session_id = NULL, updated_at = ? WHERE key_code = ?"
+    )
+      .bind(now, keyCode)
+      .run();
+    if (!res.meta?.changes) return jsonResponse({ ok: false, error: "NOT_FOUND" }, 404);
+    return jsonResponse({ ok: true, keyCode, unbound: true });
+  }
+
+  if (path === "/v1/admin/licenses/info" && (request.method === "GET" || request.method === "POST")) {
+    let rawKey = url.searchParams.get("key") || "";
+    if (!rawKey && request.method === "POST") {
+      const body = await readJsonBody(request);
+      rawKey = body?.licenseKey || "";
+    }
+    const keyCode = normalizeLicenseKey(rawKey);
+    if (!keyCode) return jsonResponse({ ok: false, error: "INVALID_PARAMETERS" }, 400);
+    const row = await env.DB.prepare("SELECT * FROM licenses WHERE key_code = ?").bind(keyCode).first();
+    if (!row) return jsonResponse({ ok: false, error: "NOT_FOUND" }, 404);
+    const effectiveStatus = row.status === "revoked" ? "REVOKED" : row.expires_at <= now ? "EXPIRED" : "ACTIVE";
+    const remainingDays = Math.max(0, Math.ceil((row.expires_at - now) / DAY_MS));
+    return jsonResponse({
+      ok: true,
+      license: {
+        keyCode: row.key_code,
+        status: effectiveStatus,
+        durationDays: row.duration_days,
+        expiresAt: row.expires_at,
+        expiresAtWib: formatWib(row.expires_at),
+        remainingDays,
+        activeDeviceName: row.active_device_name || null,
+        switchCount: row.switch_count,
+        lastSeenAt: row.last_seen_at || null,
+        lastSeenAtWib: row.last_seen_at ? formatWib(row.last_seen_at) : null,
+        note: row.note || "",
+      },
+    });
+  }
+
+  if (path === "/v1/admin/licenses/list" && request.method === "GET") {
+    const filter = (url.searchParams.get("filter") || "active").toLowerCase();
+    const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get("limit") || "20", 10) || 20));
+    let stmt;
+    if (filter === "expired") {
+      stmt = env.DB.prepare(
+        "SELECT key_code, status, expires_at, active_device_name, switch_count, note FROM licenses WHERE status = 'active' AND expires_at <= ? ORDER BY created_at DESC LIMIT ?"
+      ).bind(now, limit);
+    } else if (filter === "revoked") {
+      stmt = env.DB.prepare(
+        "SELECT key_code, status, expires_at, active_device_name, switch_count, note FROM licenses WHERE status = 'revoked' ORDER BY created_at DESC LIMIT ?"
+      ).bind(limit);
+    } else if (filter === "all") {
+      stmt = env.DB.prepare(
+        "SELECT key_code, status, expires_at, active_device_name, switch_count, note FROM licenses ORDER BY created_at DESC LIMIT ?"
+      ).bind(limit);
+    } else {
+      stmt = env.DB.prepare(
+        "SELECT key_code, status, expires_at, active_device_name, switch_count, note FROM licenses WHERE status = 'active' AND expires_at > ? ORDER BY created_at DESC LIMIT ?"
+      ).bind(now, limit);
+    }
+    const { results } = await stmt.all();
+    const items = (results || []).map((r) => ({
+      keyCode: r.key_code,
+      status: r.status === "revoked" ? "REVOKED" : r.expires_at <= now ? "EXPIRED" : "ACTIVE",
+      expiresAt: r.expires_at,
+      expiresAtWib: formatWib(r.expires_at),
+      remainingDays: Math.max(0, Math.ceil((r.expires_at - now) / DAY_MS)),
+      activeDeviceName: r.active_device_name || null,
+      switchCount: r.switch_count,
+      note: r.note || "",
+    }));
+    return jsonResponse({ ok: true, filter, count: items.length, licenses: items });
+  }
+
+  if (path === "/v1/admin/licenses/stats" && request.method === "GET") {
+    const row = await env.DB.prepare(
+      `SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN status = 'active' AND expires_at > ? THEN 1 ELSE 0 END) AS active_count,
+        SUM(CASE WHEN status = 'active' AND expires_at <= ? THEN 1 ELSE 0 END) AS expired_count,
+        SUM(CASE WHEN status = 'revoked' THEN 1 ELSE 0 END) AS revoked_count,
+        SUM(CASE WHEN status = 'active' AND expires_at > ? AND active_device_id IS NOT NULL THEN 1 ELSE 0 END) AS bound_count
+       FROM licenses`
+    )
+      .bind(now, now, now)
+      .first();
+    return jsonResponse({
+      ok: true,
+      stats: {
+        total: row?.total || 0,
+        active: row?.active_count || 0,
+        bound: row?.bound_count || 0,
+        expired: row?.expired_count || 0,
+        revoked: row?.revoked_count || 0,
+      },
+    });
+  }
+
+  return jsonResponse({ ok: false, error: "NOT_FOUND" }, 404);
+}
+
+function constantTimeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
   };
 }
 

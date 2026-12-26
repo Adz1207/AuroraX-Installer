@@ -42,7 +42,23 @@ Di menu **Settings → Variables and Secrets → Add** (pilih tipe **Secret**):
 | `TELEGRAM_WEBHOOK_SECRET` | String acak rahasia buatan sendiri (mis. `aurora_wh_9f82a7c4e1`) |
 | `ADMIN_TELEGRAM_IDS` | ID angka Telegram admin (pisahkan koma jika lebih dari 1 admin) |
 
-### 5. Hubungkan Webhook Telegram (Sekali Saja)
+### 5. Hubungkan ke Bot Telegram Anda
+
+#### Opsi A: Gabungkan ke Bot Telegram Existing di VPS *(Direkomendasikan bila bot sudah aktif di VPS)*
+**Jangan** jalankan `setWebhook` ke Cloudflare! Cukup tambahkan Secret **`ADMIN_API_SECRET`** (teks acak rahasia) di Worker, lalu bot VPS Anda memanggil endpoint berikut dengan header `Authorization: Bearer <ADMIN_API_SECRET>`:
+
+| Method & Endpoint | Body / Query | Fungsi |
+| :--- | :--- | :--- |
+| `POST /v1/admin/licenses/generate` | `{"days":30,"count":1,"note":"Budi"}` | Buat 1–20 kode lisensi baru |
+| `POST /v1/admin/licenses/extend` | `{"licenseKey":"AURORA-...","days":30}` | Perpanjang masa aktif |
+| `POST /v1/admin/licenses/revoke` | `{"licenseKey":"AURORA-..."}` | Cabut / blokir lisensi |
+| `POST /v1/admin/licenses/unrevoke` | `{"licenseKey":"AURORA-..."}` | Aktifkan kembali lisensi |
+| `POST /v1/admin/licenses/reset` | `{"licenseKey":"AURORA-..."}` | Lepas perangkat terikat |
+| `GET /v1/admin/licenses/info?key=AURORA-...` | — | Cek detail, sisa hari & device aktif |
+| `GET /v1/admin/licenses/list?filter=active` | `filter`: `active` / `expired` / `revoked` / `all` | Daftar 20 lisensi terbaru |
+| `GET /v1/admin/licenses/stats` | — | Statistik total lisensi |
+
+#### Opsi B: Bot Telegram Standalone Khusus di Cloudflare Webhook
 Buka URL berikut di browser (ganti `<BOT_TOKEN>` dan `<WEBHOOK_SECRET>`):
 
 ```text

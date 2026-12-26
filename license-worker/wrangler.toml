@@ -13,6 +13,9 @@ database_id = "19ec0c3a-9141-421a-ba23-659292eb9145"
 #
 # Required Worker Secrets (set via Cloudflare Dashboard or `wrangler secret put`):
 # - LICENSE_SIGNING_PRIVATE_KEY : Base64 PKCS#8 ECDSA P-256 private key
+# - ADMIN_API_SECRET            : Bearer token for external VPS Telegram bot (/v1/admin/licenses/*)
+#
+# Optional (only if using the built-in Cloudflare Telegram webhook instead of your own VPS bot):
 # - TELEGRAM_BOT_TOKEN          : Bot token from @BotFather
 # - TELEGRAM_WEBHOOK_SECRET     : Random secret string for Telegram webhook route
 # - ADMIN_TELEGRAM_IDS          : Comma-separated Telegram numeric user IDs allowed to manage licenses
