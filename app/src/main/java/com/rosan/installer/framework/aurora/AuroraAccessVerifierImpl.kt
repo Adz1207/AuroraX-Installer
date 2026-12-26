@@ -14,6 +14,7 @@ import com.rosan.installer.domain.aurora.evaluateAuroraAccess
 import com.rosan.installer.domain.aurora.license.AuroraLicenseErrorType
 import com.rosan.installer.domain.aurora.license.AuroraLicenseRepository
 import com.rosan.installer.domain.aurora.license.AuroraLicenseResult
+import com.rosan.installer.domain.aurora.preset.AuroraDefaultPresetManager
 import com.rosan.installer.framework.privileged.core.infrastructure.process.SHELL_ROOT
 import com.rosan.installer.framework.privileged.core.infrastructure.process.SU_ARGS
 import java.io.File
@@ -33,6 +34,7 @@ class AuroraAccessVerifierImpl(
     private val context: Context,
     private val licenseRepository: AuroraLicenseRepository,
     private val appScope: CoroutineScope,
+    private val defaultPresetManager: AuroraDefaultPresetManager? = null,
 ) : AuroraAccessVerifier {
     private val mutableState = MutableStateFlow<AuroraAccessState>(AuroraAccessState.Checking)
     override val accessState: StateFlow<AuroraAccessState> = mutableState.asStateFlow()
@@ -94,6 +96,7 @@ class AuroraAccessVerifierImpl(
             val updatedSnapshot = applyLicenseResult(currentSnapshot, result)
             val nextState = evaluateAuroraAccess(updatedSnapshot)
             if (nextState is AuroraAccessState.Authorized) {
+                val _ = defaultPresetManager?.applyDefaultPresetIfNeeded()
                 lastVerifiedElapsedMs = SystemClock.elapsedRealtime()
                 lastBackgroundCheckElapsedMs = lastVerifiedElapsedMs
             }

@@ -32,6 +32,7 @@ val coreModule = module {
             context = androidContext(),
             licenseRepository = get(),
             appScope = get(named("AppScope")),
+            defaultPresetManager = get(),
         )
     }
 

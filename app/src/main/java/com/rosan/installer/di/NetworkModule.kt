@@ -3,6 +3,7 @@
 package com.rosan.installer.di
 
 import com.rosan.installer.data.aurora.AuroraCatalogRepositoryImpl
+import com.rosan.installer.data.aurora.AuroraDefaultPresetManagerImpl
 import com.rosan.installer.data.aurora.AuroraLicenseRepositoryImpl
 import com.rosan.installer.data.aurora.AuroraOtaRepositoryImpl
 import com.rosan.installer.data.session.resolver.OkHttpNetworkResolver
@@ -11,6 +12,7 @@ import com.rosan.installer.data.updater.repository.OnlineUpdateRepositoryImpl
 import com.rosan.installer.domain.aurora.catalog.AuroraCatalogRepository
 import com.rosan.installer.domain.aurora.license.AuroraLicenseRepository
 import com.rosan.installer.domain.aurora.ota.AuroraOtaRepository
+import com.rosan.installer.domain.aurora.preset.AuroraDefaultPresetManager
 import com.rosan.installer.domain.session.repository.NetworkResolver
 import com.rosan.installer.domain.updater.provider.InAppInstallProvider
 import com.rosan.installer.domain.updater.repository.UpdateRepository
@@ -46,6 +48,7 @@ val networkModule = module {
     singleOf(::AuroraCatalogRepositoryImpl) { bind<AuroraCatalogRepository>() }
     singleOf(::AuroraLicenseRepositoryImpl) { bind<AuroraLicenseRepository>() }
     singleOf(::AuroraOtaRepositoryImpl) { bind<AuroraOtaRepository>() }
+    singleOf(::AuroraDefaultPresetManagerImpl) { bind<AuroraDefaultPresetManager>() }
 }
 
 val updateModule = module {
