@@ -1,12 +1,12 @@
-name = "aurorax-license-worker"
+name = "aurorax-installer"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
 
-# Bind your Cloudflare D1 database (replace database_id after running: wrangler d1 create aurorax-licenses)
+# Bind your Cloudflare D1 database
 [[d1_databases]]
 binding = "DB"
 database_name = "aurorax-licenses"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "19ec0c3a-9141-421a-ba23-659292eb9145"
 
 # Attach custom domain in Cloudflare Workers (Settings -> Domains & Routes -> Add Custom Domain)
 # Recommended domain: api.getauroramodule.my.id
