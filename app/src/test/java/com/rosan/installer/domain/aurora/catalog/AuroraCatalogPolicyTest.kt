@@ -117,7 +117,7 @@ class AuroraCatalogPolicyTest {
                 "",
             ),
         )
-        assertTrue(AuroraCatalogConfig.DEFAULT_CATALOG_URL.endsWith("/catalog.json"))
+        assertTrue(AuroraCatalogConfig.DEFAULT_CATALOG_URL.endsWith("/catalog-v2.json"))
     }
 
     @Test

@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 
 object AuroraCatalogConfig {
     const val DEFAULT_R2_BASE_URL: String = "https://dl.getauroramodule.my.id"
-    const val DEFAULT_CATALOG_URL: String = "$DEFAULT_R2_BASE_URL/catalog.json"
+    const val DEFAULT_CATALOG_URL: String = "$DEFAULT_R2_BASE_URL/catalog-v2.json"
     const val CACHE_SUBDIR: String = "catalog_downloads"
     const val DOWNLOADS_SUBDIR: String = "AuroraX"
     private const val PROXY_7ED: String = "https://gh.sevencdn.com/"

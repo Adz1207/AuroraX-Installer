@@ -23,6 +23,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -58,26 +59,88 @@ import com.rosan.installer.domain.aurora.AuroraAccessSnapshot
 import com.rosan.installer.domain.aurora.AuroraAccessState
 import com.rosan.installer.domain.aurora.AuroraAccessVerifier
 import com.rosan.installer.domain.aurora.license.AuroraLicenseErrorType
+import com.rosan.installer.domain.aurora.ota.AuroraOtaDownloadState
+import com.rosan.installer.domain.aurora.ota.AuroraOtaRepository
+import com.rosan.installer.domain.aurora.ota.AuroraOtaStatus
 import com.rosan.installer.ui.core.icons.AppIcons
 import java.util.Locale
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 @Composable
 fun AuroraAccessGate(
     verifier: AuroraAccessVerifier,
+    otaRepository: AuroraOtaRepository = koinInject(),
     onClose: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val state by verifier.accessState.collectAsStateWithLifecycle()
+    val otaStatus by otaRepository.otaStatus.collectAsStateWithLifecycle()
+    val otaDownloadState by otaRepository.downloadState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var isActivatingLicense by remember { mutableStateOf(false) }
+    var optionalUpdateDismissed by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(verifier) {
-        verifier.verify(force = false)
+        val _ = verifier.verify(force = false)
+    }
+
+    LaunchedEffect(otaRepository) {
+        val _ = otaRepository.checkOtaUpdate(force = false)
+    }
+
+    val forceUpdate = otaStatus as? AuroraOtaStatus.ForceUpdate
+    if (forceUpdate != null) {
+        AuroraForceUpdateScreen(
+            info = forceUpdate.info,
+            downloadState = otaDownloadState,
+            onStartUpdate = {
+                scope.launch {
+                    val result = otaRepository.downloadOtaApk(forceUpdate.info)
+                    if (result is AuroraOtaDownloadState.ReadyToInstall) {
+                        val _ = otaRepository.launchOtaInstall(result.filePath)
+                    }
+                }
+            },
+            onInstallDownloaded = { path ->
+                val _ = otaRepository.launchOtaInstall(path)
+            },
+            onRetryCheck = {
+                scope.launch {
+                    otaRepository.resetDownloadState()
+                    val _ = otaRepository.checkOtaUpdate(force = true)
+                }
+            },
+        )
+        return
     }
 
     when (val current = state) {
-        is AuroraAccessState.Authorized -> content()
+        is AuroraAccessState.Authorized -> {
+            content()
+            val optionalUpdate = otaStatus as? AuroraOtaStatus.OptionalUpdate
+            if (optionalUpdate != null && !optionalUpdateDismissed) {
+                AuroraOptionalUpdateDialog(
+                    info = optionalUpdate.info,
+                    downloadState = otaDownloadState,
+                    onStartUpdate = {
+                        scope.launch {
+                            val result = otaRepository.downloadOtaApk(optionalUpdate.info)
+                            if (result is AuroraOtaDownloadState.ReadyToInstall) {
+                                val _ = otaRepository.launchOtaInstall(result.filePath)
+                            }
+                        }
+                    },
+                    onInstallDownloaded = { path ->
+                        val _ = otaRepository.launchOtaInstall(path)
+                    },
+                    onDismiss = {
+                        optionalUpdateDismissed = true
+                        otaRepository.resetDownloadState()
+                    },
+                )
+            }
+        }
 
         is AuroraAccessState.Checking -> AuroraAccessCheckingScreen()
 
@@ -98,6 +161,7 @@ fun AuroraAccessGate(
             },
             onRetry = {
                 scope.launch {
+                    val _ = otaRepository.checkOtaUpdate(force = true)
                     val _ = verifier.verify(force = true)
                 }
             },
@@ -289,6 +353,27 @@ fun AuroraAccessDeniedScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
+                    }
+
+                    FilledTonalButton(
+                        onClick = { uriHandler.openUri(AuroraAccessConfig.AURORA_CLAIM_BOT_URL) },
+                        enabled = !isActivatingLicense,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_telegram),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.aurora_license_claim_bot_btn),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
             }

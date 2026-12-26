@@ -12,6 +12,8 @@ object AuroraAccessConfig {
     const val REQUIRED_AURORA_PACKAGE: String = "com.aurora.maps"
     const val AURORA_TELEGRAM_URL: String = "https://t.me/Auroramodule"
     const val AURORA_TELEGRAM_HANDLE: String = "@Auroramodule"
+    const val AURORA_CLAIM_BOT_URL: String = "https://t.me/auroraX_bukan_bot?start=klaim"
+    const val AURORA_CLAIM_BOT_HANDLE: String = "@auroraX_bukan_bot"
     const val UPSTREAM_SOURCE_URL: String = "https://github.com/wxxsfxyzm/InstallerX-Revived"
 }
 

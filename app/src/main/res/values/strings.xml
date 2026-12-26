@@ -1196,8 +1196,9 @@
     <string name="aurora_catalog_action_download_zip">Download ZIP</string>
     <string name="aurora_catalog_action_save_zip">Save ZIP</string>
     <string name="aurora_license_gate_title">AuroraX Access Activation</string>
-    <string name="aurora_license_gate_desc">Active Aurora members can claim a free access code via the Aurora Telegram Bot (/klaim). Non-members can enter a subscription license key from the admin. One key works on 1 active device and you can switch devices anytime.</string>
-    <string name="aurora_license_member_claim_hint">com.aurora.maps is detected on this device, but active member verification now requires a personal access code claimed via /klaim in the Aurora Telegram Bot.</string>
+    <string name="aurora_license_gate_desc">Active Aurora members can claim a free access code via @auroraX_bukan_bot (/klaim). Non-members can enter a subscription license key from the admin. One key works on 1 active device and you can switch devices anytime.</string>
+    <string name="aurora_license_member_claim_hint">com.aurora.maps is detected on this device, but active member verification now requires a personal access code claimed via /klaim in @auroraX_bukan_bot.</string>
+    <string name="aurora_license_claim_bot_btn">Claim Member Access (@auroraX_bukan_bot)</string>
     <string name="aurora_license_key_label">Access / license key</string>
     <string name="aurora_license_activate_btn">Activate Access</string>
     <string name="aurora_license_activating">Activating…</string>
@@ -1221,4 +1222,21 @@
     <string name="aurora_license_unbind_confirm_desc">Your subscription license will be detached from this phone so you can activate it on another device. You can always reactivate it here later.</string>
     <string name="aurora_license_verify_success">License is active and verified.</string>
     <string name="aurora_license_verify_failed">Unable to verify license online.</string>
+    <string name="aurora_ota_force_title">Mandatory Update Required</string>
+    <string name="aurora_ota_force_subtitle">Your version of AuroraX Installer is no longer supported. Please update to the latest version to continue.</string>
+    <string name="aurora_ota_version_compare">Installed: %1$s → Latest: %2$s</string>
+    <string name="aurora_ota_changelog_title">What’s New</string>
+    <string name="aurora_ota_update_now_btn">Download &amp; Update Now</string>
+    <string name="aurora_ota_install_now_btn">Install Update Now</string>
+    <string name="aurora_ota_open_browser_btn">Download via Browser</string>
+    <string name="aurora_ota_downloading">Downloading update…</string>
+    <string name="aurora_ota_verifying">Verifying APK integrity…</string>
+    <string name="aurora_ota_ready_hint">Update package downloaded. Tap Install Update Now if the installer prompt did not open automatically.</string>
+    <string name="aurora_ota_optional_title">Update Available (%1$s)</string>
+    <string name="aurora_ota_optional_desc">A newer version of AuroraX Installer is available with improvements and security updates.</string>
+    <string name="aurora_ota_later_btn">Later</string>
+    <string name="aurora_ota_err_internet_disabled">In-app internet access is disabled. Enable it or download the update via browser.</string>
+    <string name="aurora_ota_err_download_failed">Failed to download the update package. Check your connection or try downloading via browser.</string>
+    <string name="aurora_ota_err_sha256_mismatch">Downloaded APK failed integrity verification (SHA-256 mismatch). Please try again.</string>
+    <string name="aurora_ota_err_install_failed">Could not open the system package installer. Please download and install via browser.</string>
 </resources>

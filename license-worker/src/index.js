@@ -21,6 +21,10 @@ export default {
       return jsonResponse({ ok: true, service: "aurorax-license-worker" });
     }
 
+    if (path === "/v1/app/version" && request.method === "GET") {
+      return handleGetOtaVersion(env);
+    }
+
     // Telegram Admin Bot Webhook: POST /telegram/<TELEGRAM_WEBHOOK_SECRET>
     if (path.startsWith("/telegram/") && request.method === "POST") {
       const expectedSecret = (env.TELEGRAM_WEBHOOK_SECRET || "").trim();
@@ -1011,7 +1015,118 @@ async function handleAdminApi(request, url, env) {
     });
   }
 
+  if (path === "/v1/admin/ota" && request.method === "GET") {
+    const ota = await readOtaConfig(env);
+    return jsonResponse({ ok: true, ota });
+  }
+
+  if (path === "/v1/admin/ota" && request.method === "POST") {
+    await ensureOtaTable(env);
+    const body = await readJsonBody(request);
+    if (!body) return jsonResponse({ ok: false, error: "INVALID_REQUEST" }, 400);
+    const current = await readOtaConfig(env);
+
+    const minVersionCode =
+      body.minVersionCode !== undefined
+        ? Math.max(0, parseInt(body.minVersionCode, 10) || 0)
+        : current.minVersionCode;
+    const latestVersionCode =
+      body.latestVersionCode !== undefined
+        ? Math.max(0, parseInt(body.latestVersionCode, 10) || 0)
+        : current.latestVersionCode;
+    const latestVersionName =
+      body.latestVersionName !== undefined
+        ? String(body.latestVersionName || "").trim().slice(0, 64)
+        : current.latestVersionName;
+    const downloadUrl =
+      body.downloadUrl !== undefined
+        ? String(body.downloadUrl || "").trim().slice(0, 1024)
+        : current.downloadUrl;
+    const sha256 =
+      body.sha256 !== undefined
+        ? String(body.sha256 || "").trim().toLowerCase().replace(/[^a-f0-9]/g, "").slice(0, 64)
+        : current.sha256;
+    const changelog =
+      body.changelog !== undefined
+        ? String(body.changelog || "").trim().slice(0, 2000)
+        : current.changelog;
+
+    if (downloadUrl && !downloadUrl.startsWith("https://")) {
+      return jsonResponse({ ok: false, error: "DOWNLOAD_URL_MUST_BE_HTTPS" }, 400);
+    }
+
+    await env.DB.prepare(
+      `INSERT INTO app_ota_config (id, min_version_code, latest_version_code, latest_version_name, download_url, sha256, changelog, updated_at)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         min_version_code = excluded.min_version_code,
+         latest_version_code = excluded.latest_version_code,
+         latest_version_name = excluded.latest_version_name,
+         download_url = excluded.download_url,
+         sha256 = excluded.sha256,
+         changelog = excluded.changelog,
+         updated_at = excluded.updated_at`
+    )
+      .bind(minVersionCode, latestVersionCode, latestVersionName, downloadUrl, sha256, changelog, now)
+      .run();
+
+    const updated = await readOtaConfig(env);
+    return jsonResponse({ ok: true, ota: updated });
+  }
+
   return jsonResponse({ ok: false, error: "NOT_FOUND" }, 404);
+}
+
+let otaSchemaMigrated = false;
+
+async function ensureOtaTable(env) {
+  if (otaSchemaMigrated) return;
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS app_ota_config (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      min_version_code INTEGER NOT NULL DEFAULT 0,
+      latest_version_code INTEGER NOT NULL DEFAULT 0,
+      latest_version_name TEXT NOT NULL DEFAULT '',
+      download_url TEXT NOT NULL DEFAULT '',
+      sha256 TEXT NOT NULL DEFAULT '',
+      changelog TEXT NOT NULL DEFAULT '',
+      updated_at INTEGER NOT NULL DEFAULT 0
+    )`
+  ).run();
+  otaSchemaMigrated = true;
+}
+
+async function readOtaConfig(env) {
+  await ensureOtaTable(env);
+  const row = await env.DB.prepare("SELECT * FROM app_ota_config WHERE id = 1").first();
+  if (!row) {
+    return {
+      minVersionCode: 0,
+      latestVersionCode: 0,
+      latestVersionName: "",
+      downloadUrl: "",
+      sha256: "",
+      changelog: "",
+      updatedAt: 0,
+    };
+  }
+  return {
+    minVersionCode: Number(row.min_version_code || 0),
+    latestVersionCode: Number(row.latest_version_code || 0),
+    latestVersionName: String(row.latest_version_name || ""),
+    downloadUrl: String(row.download_url || ""),
+    sha256: String(row.sha256 || ""),
+    changelog: String(row.changelog || ""),
+    updatedAt: Number(row.updated_at || 0),
+  };
+}
+
+async function handleGetOtaVersion(env) {
+  const ota = await readOtaConfig(env);
+  return jsonResponse({
+    ok: true,
+    ...ota,
+  });
 }
 
 let memberSchemaMigrated = false;

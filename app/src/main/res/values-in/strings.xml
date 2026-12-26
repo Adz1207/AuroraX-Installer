@@ -1146,8 +1146,9 @@
     <string name="aurora_catalog_action_download_zip">Unduh ZIP</string>
     <string name="aurora_catalog_action_save_zip">Simpan ZIP</string>
     <string name="aurora_license_gate_title">Aktivasi Akses AuroraX</string>
-    <string name="aurora_license_gate_desc">Member aktif Aurora dapat klaim kode akses gratis lewat Bot Telegram Aurora (/klaim). Pengguna non-member dapat memasukkan kode lisensi berlangganan dari admin. 1 kode berlaku untuk 1 HP aktif &amp; bebas pindah perangkat kapan saja.</string>
-    <string name="aurora_license_member_claim_hint">com.aurora.maps terdeteksi di HP ini, namun verifikasi member aktif sekarang membutuhkan kode akses pribadi yang diklaim lewat perintah /klaim di Bot Telegram Aurora.</string>
+    <string name="aurora_license_gate_desc">Member aktif Aurora dapat klaim kode akses gratis lewat @auroraX_bukan_bot (/klaim). Pengguna non-member dapat memasukkan kode lisensi berlangganan dari admin. 1 kode berlaku untuk 1 HP aktif &amp; bebas pindah perangkat kapan saja.</string>
+    <string name="aurora_license_member_claim_hint">com.aurora.maps terdeteksi di HP ini, namun verifikasi member aktif sekarang membutuhkan kode akses pribadi yang diklaim lewat /klaim di @auroraX_bukan_bot.</string>
+    <string name="aurora_license_claim_bot_btn">Klaim Akses Member (@auroraX_bukan_bot)</string>
     <string name="aurora_license_key_label">Kode akses / lisensi</string>
     <string name="aurora_license_activate_btn">Aktifkan Akses</string>
     <string name="aurora_license_activating">Mengaktifkan…</string>
@@ -1171,4 +1172,21 @@
     <string name="aurora_license_unbind_confirm_desc">Lisensi langganan akan dilepas dari HP ini agar bisa langsung digunakan di perangkat lain. Anda tetap bisa mengaktifkannya kembali kapan saja.</string>
     <string name="aurora_license_verify_success">Lisensi aktif dan berhasil diverifikasi.</string>
     <string name="aurora_license_verify_failed">Gagal memverifikasi lisensi ke server.</string>
+    <string name="aurora_ota_force_title">Update Wajib Tersedia</string>
+    <string name="aurora_ota_force_subtitle">Versi AuroraX Installer ini sudah tidak didukung. Silakan perbarui ke versi terbaru untuk melanjutkan.</string>
+    <string name="aurora_ota_version_compare">Terpasang: %1$s → Terbaru: %2$s</string>
+    <string name="aurora_ota_changelog_title">Pembaruan</string>
+    <string name="aurora_ota_update_now_btn">Download &amp; Update Sekarang</string>
+    <string name="aurora_ota_install_now_btn">Pasang Update Sekarang</string>
+    <string name="aurora_ota_open_browser_btn">Unduh lewat Browser</string>
+    <string name="aurora_ota_downloading">Mengunduh pembaruan…</string>
+    <string name="aurora_ota_verifying">Memverifikasi integritas APK…</string>
+    <string name="aurora_ota_ready_hint">File update selesai diunduh. Tekan Pasang Update Sekarang jika jendela instalasi tidak terbuka otomatis.</string>
+    <string name="aurora_ota_optional_title">Update Tersedia (%1$s)</string>
+    <string name="aurora_ota_optional_desc">Versi terbaru AuroraX Installer tersedia dengan perbaikan dan peningkatan keamanan.</string>
+    <string name="aurora_ota_later_btn">Nanti</string>
+    <string name="aurora_ota_err_internet_disabled">Akses internet aplikasi dimatikan. Aktifkan internet atau unduh update lewat browser.</string>
+    <string name="aurora_ota_err_download_failed">Gagal mengunduh file update. Periksa koneksi internet atau coba unduh lewat browser.</string>
+    <string name="aurora_ota_err_sha256_mismatch">File APK gagal verifikasi integritas (SHA-256 tidak cocok). Silakan coba unduh ulang.</string>
+    <string name="aurora_ota_err_install_failed">Gagal membuka installer sistem. Silakan unduh dan pasang lewat browser.</string>
 </resources>
