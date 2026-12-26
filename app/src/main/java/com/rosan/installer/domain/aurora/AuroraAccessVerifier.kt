@@ -2,6 +2,9 @@
 // Copyright (C) 2026 AuroraX Installer contributors
 package com.rosan.installer.domain.aurora
 
+import com.rosan.installer.domain.aurora.license.AuroraLicenseErrorType
+import com.rosan.installer.domain.aurora.license.AuroraLicenseInfo
+import com.rosan.installer.domain.aurora.license.AuroraLicenseResult
 import kotlinx.coroutines.flow.StateFlow
 
 object AuroraAccessConfig {
@@ -12,11 +15,19 @@ object AuroraAccessConfig {
     const val UPSTREAM_SOURCE_URL: String = "https://github.com/wxxsfxyzm/InstallerX-Revived"
 }
 
+enum class AuroraAccessGrantType {
+    AURORA_MEMBER,
+    LICENSE_KEY,
+}
+
 data class AuroraAccessSnapshot(
     val activeRootModules: List<String>,
     val isAuroraPackageInstalled: Boolean,
     val isAuroraPackageEnabled: Boolean,
     val rootAccessGranted: Boolean,
+    val licenseInfo: AuroraLicenseInfo? = null,
+    val licenseError: AuroraLicenseErrorType? = null,
+    val licenseErrorDetail: String? = null,
 ) {
     val hasActiveRootModule: Boolean
         get() = activeRootModules.isNotEmpty()
@@ -24,8 +35,21 @@ data class AuroraAccessSnapshot(
     val hasActiveAuroraPackage: Boolean
         get() = isAuroraPackageInstalled && isAuroraPackageEnabled
 
-    val isAuthorized: Boolean
+    val isAuroraMember: Boolean
         get() = hasActiveRootModule && hasActiveAuroraPackage
+
+    val hasActiveLicense: Boolean
+        get() = licenseInfo != null
+
+    val grantType: AuroraAccessGrantType?
+        get() = when {
+            isAuroraMember -> AuroraAccessGrantType.AURORA_MEMBER
+            hasActiveLicense -> AuroraAccessGrantType.LICENSE_KEY
+            else -> null
+        }
+
+    val isAuthorized: Boolean
+        get() = isAuroraMember || hasActiveLicense
 }
 
 sealed interface AuroraAccessState {
@@ -46,4 +70,10 @@ interface AuroraAccessVerifier {
     val accessState: StateFlow<AuroraAccessState>
 
     suspend fun verify(force: Boolean = false): AuroraAccessState
+
+    suspend fun activateLicense(licenseKey: String): AuroraLicenseResult
+
+    suspend fun deactivateLicense(): Result<Unit>
+
+    suspend fun refreshLicenseOnline(): AuroraLicenseResult
 }

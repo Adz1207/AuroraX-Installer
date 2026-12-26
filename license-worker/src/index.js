@@ -1,0 +1,722 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 AuroraX Installer contributors
+//
+// Cloudflare Worker: AuroraX Subscription License Server + Telegram Admin Bot
+// Zero external dependencies — uses native Web Crypto API (ECDSA P-256) and Cloudflare D1.
+
+const GRACE_PERIOD_MS = 3 * 24 * 60 * 60 * 1000; // 3 days offline grace period
+const DAY_MS = 24 * 60 * 60 * 1000;
+const KEY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // Excludes confusing 0/O/1/I
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: corsHeaders() });
+    }
+
+    if (path === "/health" && request.method === "GET") {
+      return jsonResponse({ ok: true, service: "aurorax-license-worker" });
+    }
+
+    // Telegram Admin Bot Webhook: POST /telegram/<TELEGRAM_WEBHOOK_SECRET>
+    if (path.startsWith("/telegram/") && request.method === "POST") {
+      const expectedSecret = (env.TELEGRAM_WEBHOOK_SECRET || "").trim();
+      const providedPathSecret = path.slice("/telegram/".length);
+      const headerSecret = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+      if (!expectedSecret || (providedPathSecret !== expectedSecret && headerSecret !== expectedSecret)) {
+        return jsonResponse({ ok: false, error: "UNAUTHORIZED" }, 403);
+      }
+      try {
+        const update = await request.json();
+        await handleTelegramUpdate(update, env);
+      } catch (err) {
+        console.error("Telegram webhook error:", err);
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    // Client License Endpoints
+    if (request.method === "POST") {
+      if (path === "/v1/license/activate") {
+        return handleActivate(request, env);
+      }
+      if (path === "/v1/license/verify") {
+        return handleVerify(request, env);
+      }
+      if (path === "/v1/license/deactivate") {
+        return handleDeactivate(request, env);
+      }
+    }
+
+    return jsonResponse({ ok: false, error: "NOT_FOUND" }, 404);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Client License API
+// ---------------------------------------------------------------------------
+
+async function handleActivate(request, env) {
+  const body = await readJsonBody(request);
+  if (!body) return jsonResponse({ ok: false, error: "INVALID_REQUEST" }, 400);
+
+  const keyCode = normalizeLicenseKey(body.licenseKey);
+  const deviceId = String(body.deviceId || "").trim().slice(0, 128);
+  const deviceName = String(body.deviceName || "Android Device").trim().slice(0, 80);
+
+  if (!keyCode || !deviceId) {
+    return jsonResponse({ ok: false, error: "MISSING_PARAMETERS" }, 400);
+  }
+
+  const row = await env.DB.prepare("SELECT * FROM licenses WHERE key_code = ?")
+    .bind(keyCode)
+    .first();
+
+  if (!row) {
+    return jsonResponse({ ok: false, error: "INVALID_KEY" }, 404);
+  }
+  if (row.status === "revoked") {
+    return jsonResponse({ ok: false, error: "REVOKED" }, 403);
+  }
+
+  const now = Date.now();
+  if (row.expires_at <= now) {
+    return jsonResponse({
+      ok: false,
+      error: "EXPIRED",
+      expiresAt: row.expires_at,
+    }, 403);
+  }
+
+  const switchedFromOtherDevice = Boolean(row.active_device_id && row.active_device_id !== deviceId);
+  const newSessionId = crypto.randomUUID();
+  const nextSwitchCount = row.switch_count + (switchedFromOtherDevice ? 1 : 0);
+
+  await env.DB.prepare(
+    `UPDATE licenses
+     SET active_device_id = ?,
+         active_device_name = ?,
+         session_id = ?,
+         switch_count = ?,
+         updated_at = ?,
+         last_seen_at = ?
+     WHERE key_code = ?`
+  )
+    .bind(deviceId, deviceName, newSessionId, nextSwitchCount, now, now, keyCode)
+    .run();
+
+  const tokenResult = await issueSignedToken(env, {
+    keyCode,
+    deviceId,
+    sessionId: newSessionId,
+    expiresAt: row.expires_at,
+    now,
+  });
+
+  return jsonResponse({
+    ok: true,
+    transferredFromOtherDevice: switchedFromOtherDevice,
+    token: tokenResult.token,
+    license: tokenResult.payload,
+  });
+}
+
+async function handleVerify(request, env) {
+  const body = await readJsonBody(request);
+  if (!body) return jsonResponse({ ok: false, error: "INVALID_REQUEST" }, 400);
+
+  const keyCode = normalizeLicenseKey(body.licenseKey);
+  const deviceId = String(body.deviceId || "").trim().slice(0, 128);
+  const sessionId = String(body.sessionId || "").trim().slice(0, 128);
+  const deviceName = String(body.deviceName || "").trim().slice(0, 80);
+
+  if (!keyCode || !deviceId || !sessionId) {
+    return jsonResponse({ ok: false, error: "MISSING_PARAMETERS" }, 400);
+  }
+
+  const row = await env.DB.prepare("SELECT * FROM licenses WHERE key_code = ?")
+    .bind(keyCode)
+    .first();
+
+  if (!row) {
+    return jsonResponse({ ok: false, error: "INVALID_KEY" }, 404);
+  }
+  if (row.status === "revoked") {
+    return jsonResponse({ ok: false, error: "REVOKED" }, 403);
+  }
+
+  const now = Date.now();
+  if (row.expires_at <= now) {
+    return jsonResponse({
+      ok: false,
+      error: "EXPIRED",
+      expiresAt: row.expires_at,
+    }, 403);
+  }
+
+  // Single active device enforcement: if user activated this key on another device, kick the old device
+  if (!row.active_device_id || row.active_device_id !== deviceId || row.session_id !== sessionId) {
+    return jsonResponse({
+      ok: false,
+      error: "DEVICE_TRANSFERRED",
+      activeDeviceName: row.active_device_name || "",
+    }, 409);
+  }
+
+  await env.DB.prepare(
+    `UPDATE licenses
+     SET last_seen_at = ?,
+         active_device_name = CASE WHEN ? != '' THEN ? ELSE active_device_name END
+     WHERE key_code = ?`
+  )
+    .bind(now, deviceName, deviceName, keyCode)
+    .run();
+
+  const tokenResult = await issueSignedToken(env, {
+    keyCode,
+    deviceId,
+    sessionId,
+    expiresAt: row.expires_at,
+    now,
+  });
+
+  return jsonResponse({
+    ok: true,
+    token: tokenResult.token,
+    license: tokenResult.payload,
+  });
+}
+
+async function handleDeactivate(request, env) {
+  const body = await readJsonBody(request);
+  if (!body) return jsonResponse({ ok: false, error: "INVALID_REQUEST" }, 400);
+
+  const keyCode = normalizeLicenseKey(body.licenseKey);
+  const deviceId = String(body.deviceId || "").trim().slice(0, 128);
+  const sessionId = String(body.sessionId || "").trim().slice(0, 128);
+
+  if (!keyCode || !deviceId || !sessionId) {
+    return jsonResponse({ ok: false, error: "MISSING_PARAMETERS" }, 400);
+  }
+
+  const now = Date.now();
+  await env.DB.prepare(
+    `UPDATE licenses
+     SET active_device_id = NULL,
+         active_device_name = NULL,
+         session_id = NULL,
+         updated_at = ?
+     WHERE key_code = ? AND active_device_id = ? AND session_id = ?`
+  )
+    .bind(now, keyCode, deviceId, sessionId)
+    .run();
+
+  return jsonResponse({ ok: true });
+}
+
+// ---------------------------------------------------------------------------
+// Telegram Admin Bot
+// ---------------------------------------------------------------------------
+
+async function handleTelegramUpdate(update, env) {
+  const message = update?.message;
+  if (!message || !message.text) return;
+
+  const chatId = message.chat?.id;
+  const userId = String(message.from?.id || "");
+  if (!chatId || !userId) return;
+
+  const allowedAdmins = String(env.ADMIN_TELEGRAM_IDS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (!allowedAdmins.includes(userId)) {
+    await sendTelegramMessage(
+      env,
+      chatId,
+      `Akses ditolak. ID Telegram Anda: <code>${escapeHtml(userId)}</code>`
+    );
+    return;
+  }
+
+  const text = message.text.trim();
+  const parts = text.split(/\s+/);
+  const command = parts[0].split("@")[0].toLowerCase();
+
+  switch (command) {
+    case "/start":
+    case "/help":
+      await sendTelegramMessage(env, chatId, buildHelpText());
+      return;
+
+    case "/gen": {
+      const days = parseInt(parts[1], 10);
+      if (!Number.isFinite(days) || days <= 0 || days > 3650) {
+        await sendTelegramMessage(env, chatId, "Format: <code>/gen &lt;hari&gt; [catatan]</code>\nContoh: <code>/gen 30 Budi</code>");
+        return;
+      }
+      const note = parts.slice(2).join(" ").trim().slice(0, 120);
+      const created = await createLicense(env, days, note);
+      await sendTelegramMessage(
+        env,
+        chatId,
+        [
+          "<b>Lisensi Baru Dibuat</b>",
+          `Kode: <code>${created.keyCode}</code>`,
+          `Durasi: <b>${days} hari</b>`,
+          `Berlaku s/d: <b>${formatWib(created.expiresAt)}</b>`,
+          note ? `Catatan: ${escapeHtml(note)}` : null,
+          "",
+          "<i>Tap kode di atas untuk menyalin.</i>",
+        ]
+          .filter((l) => l !== null)
+          .join("\n")
+      );
+      return;
+    }
+
+    case "/genbulk": {
+      const count = parseInt(parts[1], 10);
+      const days = parseInt(parts[2], 10);
+      if (!Number.isFinite(count) || count < 1 || count > 20 || !Number.isFinite(days) || days <= 0 || days > 3650) {
+        await sendTelegramMessage(env, chatId, "Format: <code>/genbulk &lt;jumlah 1-20&gt; &lt;hari&gt; [catatan]</code>\nContoh: <code>/genbulk 5 30 BatchA</code>");
+        return;
+      }
+      const note = parts.slice(3).join(" ").trim().slice(0, 120);
+      const keys = [];
+      let expiresAt = 0;
+      for (let i = 0; i < count; i++) {
+        const created = await createLicense(env, days, note);
+        keys.push(`<code>${created.keyCode}</code>`);
+        expiresAt = created.expiresAt;
+      }
+      await sendTelegramMessage(
+        env,
+        chatId,
+        [
+          `<b>${count} Lisensi Dibuat (${days} hari)</b>`,
+          `Berlaku s/d: <b>${formatWib(expiresAt)}</b>`,
+          note ? `Catatan: ${escapeHtml(note)}` : null,
+          "",
+          ...keys,
+        ]
+          .filter((l) => l !== null)
+          .join("\n")
+      );
+      return;
+    }
+
+    case "/extend": {
+      const keyCode = normalizeLicenseKey(parts[1]);
+      const days = parseInt(parts[2], 10);
+      if (!keyCode || !Number.isFinite(days) || days <= 0 || days > 3650) {
+        await sendTelegramMessage(env, chatId, "Format: <code>/extend &lt;kode&gt; &lt;hari&gt;</code>");
+        return;
+      }
+      const row = await env.DB.prepare("SELECT * FROM licenses WHERE key_code = ?").bind(keyCode).first();
+      if (!row) {
+        await sendTelegramMessage(env, chatId, `Kode tidak ditemukan: <code>${escapeHtml(keyCode)}</code>`);
+        return;
+      }
+      const now = Date.now();
+      const baseTime = Math.max(now, row.expires_at);
+      const newExpiresAt = baseTime + days * DAY_MS;
+      await env.DB.prepare(
+        "UPDATE licenses SET expires_at = ?, status = 'active', updated_at = ? WHERE key_code = ?"
+      )
+        .bind(newExpiresAt, now, keyCode)
+        .run();
+      await sendTelegramMessage(
+        env,
+        chatId,
+        `<b>Lisensi Diperpanjang (+${days} hari)</b>\nKode: <code>${keyCode}</code>\nBerlaku s/d: <b>${formatWib(newExpiresAt)}</b>`
+      );
+      return;
+    }
+
+    case "/revoke": {
+      const keyCode = normalizeLicenseKey(parts[1]);
+      if (!keyCode) {
+        await sendTelegramMessage(env, chatId, "Format: <code>/revoke &lt;kode&gt;</code>");
+        return;
+      }
+      const now = Date.now();
+      const res = await env.DB.prepare(
+        "UPDATE licenses SET status = 'revoked', active_device_id = NULL, session_id = NULL, updated_at = ? WHERE key_code = ?"
+      )
+        .bind(now, keyCode)
+        .run();
+      if (!res.meta?.changes) {
+        await sendTelegramMessage(env, chatId, `Kode tidak ditemukan: <code>${escapeHtml(keyCode)}</code>`);
+        return;
+      }
+      await sendTelegramMessage(env, chatId, `Lisensi dicabut: <code>${keyCode}</code>`);
+      return;
+    }
+
+    case "/unrevoke": {
+      const keyCode = normalizeLicenseKey(parts[1]);
+      if (!keyCode) {
+        await sendTelegramMessage(env, chatId, "Format: <code>/unrevoke &lt;kode&gt;</code>");
+        return;
+      }
+      const now = Date.now();
+      const res = await env.DB.prepare(
+        "UPDATE licenses SET status = 'active', updated_at = ? WHERE key_code = ?"
+      )
+        .bind(now, keyCode)
+        .run();
+      if (!res.meta?.changes) {
+        await sendTelegramMessage(env, chatId, `Kode tidak ditemukan: <code>${escapeHtml(keyCode)}</code>`);
+        return;
+      }
+      await sendTelegramMessage(env, chatId, `Lisensi diaktifkan kembali: <code>${keyCode}</code>`);
+      return;
+    }
+
+    case "/reset": {
+      const keyCode = normalizeLicenseKey(parts[1]);
+      if (!keyCode) {
+        await sendTelegramMessage(env, chatId, "Format: <code>/reset &lt;kode&gt;</code>");
+        return;
+      }
+      const now = Date.now();
+      const res = await env.DB.prepare(
+        "UPDATE licenses SET active_device_id = NULL, active_device_name = NULL, session_id = NULL, updated_at = ? WHERE key_code = ?"
+      )
+        .bind(now, keyCode)
+        .run();
+      if (!res.meta?.changes) {
+        await sendTelegramMessage(env, chatId, `Kode tidak ditemukan: <code>${escapeHtml(keyCode)}</code>`);
+        return;
+      }
+      await sendTelegramMessage(env, chatId, `Perangkat terikat berhasil dilepas untuk: <code>${keyCode}</code>`);
+      return;
+    }
+
+    case "/info": {
+      const keyCode = normalizeLicenseKey(parts[1]);
+      if (!keyCode) {
+        await sendTelegramMessage(env, chatId, "Format: <code>/info &lt;kode&gt;</code>");
+        return;
+      }
+      const row = await env.DB.prepare("SELECT * FROM licenses WHERE key_code = ?").bind(keyCode).first();
+      if (!row) {
+        await sendTelegramMessage(env, chatId, `Kode tidak ditemukan: <code>${escapeHtml(keyCode)}</code>`);
+        return;
+      }
+      const now = Date.now();
+      const effectiveStatus = row.status === "revoked" ? "REVOKED" : row.expires_at <= now ? "EXPIRED" : "ACTIVE";
+      const remainingDays = Math.max(0, Math.ceil((row.expires_at - now) / DAY_MS));
+      await sendTelegramMessage(
+        env,
+        chatId,
+        [
+          `<b>Detail Lisensi</b>`,
+          `Kode: <code>${row.key_code}</code>`,
+          `Status: <b>${effectiveStatus}</b>`,
+          `Berlaku s/d: <b>${formatWib(row.expires_at)}</b> (${remainingDays} hari lagi)`,
+          `Device aktif: ${row.active_device_name ? escapeHtml(row.active_device_name) : "<i>Belum terikat</i>"}`,
+          `Total pindah HP: <b>${row.switch_count}x</b>`,
+          `Terakhir aktif: ${row.last_seen_at ? formatWib(row.last_seen_at) : "-"}`,
+          `Catatan: ${row.note ? escapeHtml(row.note) : "-"}`,
+        ].join("\n")
+      );
+      return;
+    }
+
+    case "/list": {
+      const filter = (parts[1] || "active").toLowerCase();
+      const now = Date.now();
+      let stmt;
+      if (filter === "expired") {
+        stmt = env.DB.prepare(
+          "SELECT key_code, status, expires_at, active_device_name, note FROM licenses WHERE status = 'active' AND expires_at <= ? ORDER BY created_at DESC LIMIT 20"
+        ).bind(now);
+      } else if (filter === "revoked") {
+        stmt = env.DB.prepare(
+          "SELECT key_code, status, expires_at, active_device_name, note FROM licenses WHERE status = 'revoked' ORDER BY created_at DESC LIMIT 20"
+        );
+      } else if (filter === "all") {
+        stmt = env.DB.prepare(
+          "SELECT key_code, status, expires_at, active_device_name, note FROM licenses ORDER BY created_at DESC LIMIT 20"
+        );
+      } else {
+        stmt = env.DB.prepare(
+          "SELECT key_code, status, expires_at, active_device_name, note FROM licenses WHERE status = 'active' AND expires_at > ? ORDER BY created_at DESC LIMIT 20"
+        ).bind(now);
+      }
+      const { results } = await stmt.all();
+      if (!results || results.length === 0) {
+        await sendTelegramMessage(env, chatId, `Tidak ada lisensi untuk filter <b>${escapeHtml(filter)}</b>.`);
+        return;
+      }
+      const lines = results.map((r, idx) => {
+        const daysLeft = Math.max(0, Math.ceil((r.expires_at - now) / DAY_MS));
+        const tag = r.status === "revoked" ? "REVOKED" : r.expires_at <= now ? "EXPIRED" : `${daysLeft}h`;
+        const noteSuffix = r.note ? ` · ${escapeHtml(r.note)}` : "";
+        return `${idx + 1}. <code>${r.key_code}</code> [${tag}]${noteSuffix}`;
+      });
+      await sendTelegramMessage(env, chatId, `<b>Daftar Lisensi (${escapeHtml(filter)})</b>\n` + lines.join("\n"));
+      return;
+    }
+
+    case "/stats": {
+      const now = Date.now();
+      const row = await env.DB.prepare(
+        `SELECT
+          COUNT(*) AS total,
+          SUM(CASE WHEN status = 'active' AND expires_at > ? THEN 1 ELSE 0 END) AS active_count,
+          SUM(CASE WHEN status = 'active' AND expires_at <= ? THEN 1 ELSE 0 END) AS expired_count,
+          SUM(CASE WHEN status = 'revoked' THEN 1 ELSE 0 END) AS revoked_count,
+          SUM(CASE WHEN status = 'active' AND expires_at > ? AND active_device_id IS NOT NULL THEN 1 ELSE 0 END) AS bound_count
+         FROM licenses`
+      )
+        .bind(now, now, now)
+        .first();
+      await sendTelegramMessage(
+        env,
+        chatId,
+        [
+          "<b>Statistik Lisensi AuroraX</b>",
+          `Total: <b>${row?.total || 0}</b>`,
+          `Aktif: <b>${row?.active_count || 0}</b> (terikat HP: <b>${row?.bound_count || 0}</b>)`,
+          `Expired: <b>${row?.expired_count || 0}</b>`,
+          `Revoked: <b>${row?.revoked_count || 0}</b>`,
+        ].join("\n")
+      );
+      return;
+    }
+
+    default:
+      await sendTelegramMessage(env, chatId, "Perintah tidak dikenali. Ketik /help untuk melihat daftar perintah.");
+  }
+}
+
+async function createLicense(env, days, note) {
+  const now = Date.now();
+  const expiresAt = now + days * DAY_MS;
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const keyCode = generateLicenseKey();
+    try {
+      await env.DB.prepare(
+        `INSERT INTO licenses (key_code, status, duration_days, expires_at, switch_count, note, created_at, updated_at)
+         VALUES (?, 'active', ?, ?, 0, ?, ?, ?)`
+      )
+        .bind(keyCode, days, expiresAt, note, now, now)
+        .run();
+      return { keyCode, expiresAt };
+    } catch (err) {
+      if (attempt === 4) throw err;
+    }
+  }
+  throw new Error("Failed to generate unique license key");
+}
+
+function generateLicenseKey() {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  let raw = "";
+  for (let i = 0; i < 12; i++) {
+    raw += KEY_ALPHABET[bytes[i] % KEY_ALPHABET.length];
+  }
+  return `AURORA-${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`;
+}
+
+function buildHelpText() {
+  return [
+    "<b>AuroraX License Admin Bot</b>",
+    "",
+    "<code>/gen &lt;hari&gt; [catatan]</code> — Buat 1 lisensi baru",
+    "<code>/genbulk &lt;jml&gt; &lt;hari&gt; [catatan]</code> — Buat 1–20 lisensi",
+    "<code>/extend &lt;kode&gt; &lt;hari&gt;</code> — Perpanjang masa aktif",
+    "<code>/info &lt;kode&gt;</code> — Detail lisensi &amp; HP aktif",
+    "<code>/reset &lt;kode&gt;</code> — Lepas HP terikat",
+    "<code>/revoke &lt;kode&gt;</code> — Cabut / blokir lisensi",
+    "<code>/unrevoke &lt;kode&gt;</code> — Aktifkan kembali lisensi",
+    "<code>/list [active|expired|revoked|all]</code> — Lihat daftar",
+    "<code>/stats</code> — Ringkasan statistik",
+  ].join("\n");
+}
+
+async function sendTelegramMessage(env, chatId, htmlText) {
+  const token = (env.TELEGRAM_BOT_TOKEN || "").trim();
+  if (!token) return;
+  await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: htmlText,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    }),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// ECDSA P-256 Token Signing (ASN.1 DER output for Java/Android JCA compatibility)
+// ---------------------------------------------------------------------------
+
+async function issueSignedToken(env, { keyCode, deviceId, sessionId, expiresAt, now }) {
+  const graceUntil = Math.min(expiresAt, now + GRACE_PERIOD_MS);
+  const payload = {
+    v: 1,
+    key: keyCode,
+    maskedKey: maskLicenseKey(keyCode),
+    deviceId,
+    sessionId,
+    issuedAt: now,
+    expiresAt,
+    graceUntil,
+  };
+
+  const payloadJson = JSON.stringify(payload);
+  const payloadB64Url = base64UrlEncode(new TextEncoder().encode(payloadJson));
+
+  const privateKey = await importPrivateKey(env.LICENSE_SIGNING_PRIVATE_KEY);
+  const rawSig = new Uint8Array(
+    await crypto.subtle.sign(
+      { name: "ECDSA", hash: "SHA-256" },
+      privateKey,
+      new TextEncoder().encode(payloadB64Url)
+    )
+  );
+  const derSig = p1363ToDer(rawSig);
+  const sigB64Url = base64UrlEncode(derSig);
+
+  return {
+    token: `${payloadB64Url}.${sigB64Url}`,
+    payload,
+  };
+}
+
+async function importPrivateKey(base64Pkcs8) {
+  const cleaned = String(base64Pkcs8 || "")
+    .replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "")
+    .replace(/\s+/g, "");
+  if (!cleaned) {
+    throw new Error("LICENSE_SIGNING_PRIVATE_KEY secret is not configured");
+  }
+  const binary = Uint8Array.from(atob(cleaned), (c) => c.charCodeAt(0));
+  return crypto.subtle.importKey(
+    "pkcs8",
+    binary,
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"]
+  );
+}
+
+/**
+ * Converts a 64-byte IEEE P1363 ECDSA P-256 signature (r || s) into ASN.1 DER format
+ * expected by Android/Java Signature.getInstance("SHA256withECDSA").
+ */
+function p1363ToDer(raw) {
+  if (raw.length !== 64) {
+    throw new Error(`Unexpected ECDSA P-256 signature length: ${raw.length}`);
+  }
+  const r = encodeDerInteger(raw.slice(0, 32));
+  const s = encodeDerInteger(raw.slice(32, 64));
+  const totalLen = r.length + s.length;
+  const der = new Uint8Array(2 + totalLen);
+  der[0] = 0x30; // SEQUENCE
+  der[1] = totalLen;
+  der.set(r, 2);
+  der.set(s, 2 + r.length);
+  return der;
+}
+
+function encodeDerInteger(bytes) {
+  let offset = 0;
+  while (offset < bytes.length - 1 && bytes[offset] === 0x00) {
+    offset++;
+  }
+  const trimmed = bytes.slice(offset);
+  const needsZeroPad = (trimmed[0] & 0x80) !== 0;
+  const len = trimmed.length + (needsZeroPad ? 1 : 0);
+  const out = new Uint8Array(2 + len);
+  out[0] = 0x02; // INTEGER
+  out[1] = len;
+  if (needsZeroPad) {
+    out[2] = 0x00;
+    out.set(trimmed, 3);
+  } else {
+    out.set(trimmed, 2);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function normalizeLicenseKey(raw) {
+  return String(raw || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "");
+}
+
+function maskLicenseKey(key) {
+  if (!key || key.length < 10) return "****";
+  return `${key.slice(0, 7)}****-****-${key.slice(-4)}`;
+}
+
+function base64UrlEncode(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function formatWib(epochMs) {
+  const date = new Date(epochMs + 7 * 60 * 60 * 1000);
+  const yyyy = date.getUTCFullYear();
+  const mm = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(date.getUTCDate()).padStart(2, "0");
+  const hh = String(date.getUTCHours()).padStart(2, "0");
+  const min = String(date.getUTCMinutes()).padStart(2, "0");
+  return `${dd}/${mm}/${yyyy} ${hh}:${min} WIB`;
+}
+
+function escapeHtml(text) {
+  return String(text || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+async function readJsonBody(request) {
+  try {
+    return await request.json();
+  } catch {
+    return null;
+  }
+}
+
+function corsHeaders() {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+  };
+}
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...corsHeaders(),
+    },
+  });
+}

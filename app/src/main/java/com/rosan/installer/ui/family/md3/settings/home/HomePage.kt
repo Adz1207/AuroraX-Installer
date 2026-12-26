@@ -24,19 +24,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.twotone.TaskAlt
 import androidx.compose.material.icons.twotone.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,6 +59,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosan.installer.R
 import com.rosan.installer.core.env.DeviceConfig
+import com.rosan.installer.domain.aurora.AuroraAccessGrantType
+import com.rosan.installer.domain.aurora.license.AuroraLicenseInfo
 import com.rosan.installer.domain.settings.model.config.Authorizer
 import com.rosan.installer.domain.settings.model.preferences.RootMode
 import com.rosan.installer.ui.core.icons.AppIcons
@@ -66,6 +75,9 @@ import com.rosan.installer.ui.md3.widgets.setting.SegmentedColumn
 import com.rosan.installer.ui.navigation.LocalNavigator
 import com.rosan.installer.ui.navigation.Route
 import com.rosan.installer.ui.util.OnLifecycleEvent
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import org.koin.androidx.compose.koinViewModel
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -159,6 +171,19 @@ fun HomePage(
                 AuroraCatalogEntryCard(
                     onClick = { navigator.push(Route.AuroraCatalog) },
                 )
+            }
+
+            val activeLicense = uiState.licenseInfo
+            if (uiState.accessGrantType == AuroraAccessGrantType.LICENSE_KEY && activeLicense != null) {
+                item {
+                    Spacer(modifier = Modifier.size(12.dp))
+                    AuroraLicenseStatusCard(
+                        licenseInfo = activeLicense,
+                        isBusy = uiState.isLicenseBusy,
+                        onRefresh = { viewModel.dispatch(HomePageViewAction.RefreshLicenseStatus) },
+                        onDeactivate = { viewModel.dispatch(HomePageViewAction.DeactivateLicense) },
+                    )
+                }
             }
 
             item {
@@ -463,6 +488,101 @@ private fun InstallerStatusCard(
                         style = MaterialTheme.typography.bodySmallEmphasized,
                         color = contentColor,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuroraLicenseStatusCard(
+    licenseInfo: AuroraLicenseInfo,
+    isBusy: Boolean,
+    onRefresh: () -> Unit,
+    onDeactivate: () -> Unit,
+) {
+    var showUnbindDialog by remember { mutableStateOf(false) }
+    val expiryFormatted = remember(licenseInfo.expiresAtEpochMs) {
+        SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(licenseInfo.expiresAtEpochMs))
+    }
+    val remainingDays = licenseInfo.remainingDays()
+
+    if (showUnbindDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnbindDialog = false },
+            title = { Text(stringResource(R.string.aurora_license_unbind_confirm_title)) },
+            text = { Text(stringResource(R.string.aurora_license_unbind_confirm_desc)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showUnbindDialog = false
+                        onDeactivate()
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.aurora_license_action_unbind),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnbindDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    ElevatedCard(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceBright,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.aurora_license_home_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(
+                    R.string.aurora_license_home_summary,
+                    licenseInfo.maskedKey,
+                    expiryFormatted,
+                    remainingDays,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.aurora_license_home_switch_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = onRefresh,
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.aurora_license_action_verify))
+                }
+                OutlinedButton(
+                    onClick = { showUnbindDialog = true },
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.aurora_license_action_unbind))
                 }
             }
         }

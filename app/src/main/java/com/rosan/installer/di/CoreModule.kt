@@ -27,7 +27,13 @@ val coreModule = module {
 
     singleOf(::ReflectionProviderImpl) { bind<ReflectionProvider>() }
 
-    single<AuroraAccessVerifier> { AuroraAccessVerifierImpl(androidContext()) }
+    single<AuroraAccessVerifier> {
+        AuroraAccessVerifierImpl(
+            context = androidContext(),
+            licenseRepository = get(),
+            appScope = get(named("AppScope")),
+        )
+    }
 
     single<AutoClickerScriptRepository> {
         AutoClickerScriptRepositoryImpl(

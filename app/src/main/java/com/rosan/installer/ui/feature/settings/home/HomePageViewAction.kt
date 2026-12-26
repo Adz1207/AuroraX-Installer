@@ -11,4 +11,6 @@ sealed interface HomePageViewAction {
     data class ChangeCustomizeAuthorizer(val customizeAuthorizer: String) : HomePageViewAction
     data class EnableCustomizeAuthorizer(val customizeAuthorizer: String) : HomePageViewAction
     data class ChangeUserSetLSPosedActive(val active: Boolean) : HomePageViewAction
+    data object RefreshLicenseStatus : HomePageViewAction
+    data object DeactivateLicense : HomePageViewAction
 }

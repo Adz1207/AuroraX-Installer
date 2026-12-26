@@ -5,6 +5,9 @@ package com.rosan.installer.ui.feature.settings.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rosan.installer.R
+import com.rosan.installer.domain.aurora.AuroraAccessState
+import com.rosan.installer.domain.aurora.AuroraAccessVerifier
+import com.rosan.installer.domain.aurora.license.AuroraLicenseResult
 import com.rosan.installer.domain.device.model.ShizukuMode
 import com.rosan.installer.domain.device.provider.DeviceCapabilityProvider
 import com.rosan.installer.domain.settings.model.config.Authorizer
@@ -29,10 +32,12 @@ class HomePageViewModel(
     private val capabilityProvider: DeviceCapabilityProvider,
     private val privilegedProvider: PrivilegedProvider,
     private val updateSetting: UpdateSettingUseCase,
+    private val auroraAccessVerifier: AuroraAccessVerifier,
 ) : ViewModel() {
 
     // Trigger flow to manually refresh the combined state
     private val refreshFlow = MutableStateFlow(0)
+    private val licenseBusyFlow = MutableStateFlow(false)
 
     // UI events stream to communicate one-off actions to the UI layer
     private val _uiEvents = MutableSharedFlow<HomePageViewEvent>(
@@ -76,7 +81,9 @@ class HomePageViewModel(
         appSettingsRepo.preferencesFlow,
         capabilityStateFlow,
         refreshFlow,
-    ) { prefs, caps, _ ->
+        auroraAccessVerifier.accessState,
+        licenseBusyFlow,
+    ) { prefs, caps, _, accessState, isLicenseBusy ->
 
         // Sync user preference with capability provider
         capabilityProvider.isLSPosedActive = prefs.userSetLSPosedActive
@@ -90,6 +97,8 @@ class HomePageViewModel(
         if (caps.dhizukuAvailable && caps.dhizukuAuthorized) availableCount++
         if (caps.rootMode != RootMode.None) availableCount++
         if (capabilityProvider.isSystemApp) availableCount++
+
+        val authorizedSnapshot = (accessState as? AuroraAccessState.Authorized)?.snapshot
 
         HomePageViewState(
             globalAuthorizer = prefs.authorizer,
@@ -110,6 +119,9 @@ class HomePageViewModel(
             userSetLSPosedActive = prefs.userSetLSPosedActive,
             defaultInstaller = caps.defaultInstaller,
             deviceName = caps.deviceName,
+            accessGrantType = authorizedSnapshot?.grantType,
+            licenseInfo = authorizedSnapshot?.licenseInfo,
+            isLicenseBusy = isLicenseBusy,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -158,6 +170,32 @@ class HomePageViewModel(
                     BooleanSetting.UserSetLSPosedActive,
                     action.active,
                 )
+            }
+
+            HomePageViewAction.RefreshLicenseStatus -> viewModelScope.launch {
+                if (licenseBusyFlow.value) return@launch
+                licenseBusyFlow.value = true
+                try {
+                    val result = auroraAccessVerifier.refreshLicenseOnline()
+                    val msgRes = if (result is AuroraLicenseResult.Active) {
+                        R.string.aurora_license_verify_success
+                    } else {
+                        R.string.aurora_license_verify_failed
+                    }
+                    _uiEvents.emit(HomePageViewEvent.ShowDefaultInstallerResult(msgRes))
+                } finally {
+                    licenseBusyFlow.value = false
+                }
+            }
+
+            HomePageViewAction.DeactivateLicense -> viewModelScope.launch {
+                if (licenseBusyFlow.value) return@launch
+                licenseBusyFlow.value = true
+                try {
+                    val _ = auroraAccessVerifier.deactivateLicense()
+                } finally {
+                    licenseBusyFlow.value = false
+                }
             }
         }
     }
