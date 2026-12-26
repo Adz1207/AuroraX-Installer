@@ -1,0 +1,18 @@
+name = "aurorax-license-worker"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# Bind your Cloudflare D1 database (replace database_id after running: wrangler d1 create aurorax-licenses)
+[[d1_databases]]
+binding = "DB"
+database_name = "aurorax-licenses"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Attach custom domain in Cloudflare Workers (Settings -> Domains & Routes -> Add Custom Domain)
+# Recommended domain: api.getauroramodule.my.id
+#
+# Required Worker Secrets (set via Cloudflare Dashboard or `wrangler secret put`):
+# - LICENSE_SIGNING_PRIVATE_KEY : Base64 PKCS#8 ECDSA P-256 private key
+# - TELEGRAM_BOT_TOKEN          : Bot token from @BotFather
+# - TELEGRAM_WEBHOOK_SECRET     : Random secret string for Telegram webhook route
+# - ADMIN_TELEGRAM_IDS          : Comma-separated Telegram numeric user IDs allowed to manage licenses

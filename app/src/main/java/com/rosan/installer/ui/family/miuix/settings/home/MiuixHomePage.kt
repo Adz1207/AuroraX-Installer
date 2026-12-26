@@ -28,7 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.computedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,6 +47,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosan.installer.R
 import com.rosan.installer.core.env.DeviceConfig
+import com.rosan.installer.domain.aurora.AuroraAccessGrantType
+import com.rosan.installer.domain.aurora.license.AuroraLicenseInfo
 import com.rosan.installer.domain.settings.model.config.Authorizer
 import com.rosan.installer.domain.settings.model.preferences.RootMode
 import com.rosan.installer.ui.core.icons.AppIcons
@@ -62,8 +66,12 @@ import com.rosan.installer.ui.theme.InstallerTheme
 import com.rosan.installer.ui.theme.miuixHomeStatusCardColorActivated
 import com.rosan.installer.ui.theme.miuixHomeStatusCardColorDeactivated
 import com.rosan.installer.ui.util.OnLifecycleEvent
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import org.koin.androidx.compose.koinViewModel
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -71,10 +79,12 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable
 fun MiuixHomePage(
@@ -183,6 +193,18 @@ fun MiuixHomePage(
                                 )
                             },
                             onClick = { navigator.push(Route.AuroraCatalog) },
+                        )
+                    }
+                }
+
+                val activeLicense = uiState.licenseInfo
+                if (uiState.accessGrantType == AuroraAccessGrantType.LICENSE_KEY && activeLicense != null) {
+                    item {
+                        MiuixAuroraLicenseStatusCard(
+                            licenseInfo = activeLicense,
+                            isBusy = uiState.isLicenseBusy,
+                            onRefresh = { viewModel.dispatch(HomePageViewAction.RefreshLicenseStatus) },
+                            onDeactivate = { viewModel.dispatch(HomePageViewAction.DeactivateLicense) },
                         )
                     }
                 }
@@ -480,6 +502,96 @@ private fun MiuixStatCard(modifier: Modifier = Modifier, title: String, value: S
                 fontWeight = FontWeight.SemiBold,
                 color = MiuixTheme.colorScheme.onSurface,
             )
+        }
+    }
+}
+
+@Composable
+private fun MiuixAuroraLicenseStatusCard(
+    licenseInfo: AuroraLicenseInfo,
+    isBusy: Boolean,
+    onRefresh: () -> Unit,
+    onDeactivate: () -> Unit,
+) {
+    var showUnbindDialog by remember { mutableStateOf(false) }
+    val expiryFormatted = remember(licenseInfo.expiresAtEpochMs) {
+        SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(licenseInfo.expiresAtEpochMs))
+    }
+    val remainingDays = licenseInfo.remainingDays()
+
+    WindowDialog(
+        show = showUnbindDialog,
+        onDismissRequest = { showUnbindDialog = false },
+        title = stringResource(R.string.aurora_license_unbind_confirm_title),
+        summary = stringResource(R.string.aurora_license_unbind_confirm_desc),
+        content = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(
+                    modifier = Modifier.weight(1f),
+                    text = stringResource(R.string.cancel),
+                    onClick = { showUnbindDialog = false },
+                )
+                TextButton(
+                    modifier = Modifier.weight(1f),
+                    text = stringResource(R.string.aurora_license_action_unbind),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = {
+                        showUnbindDialog = false
+                        onDeactivate()
+                    },
+                )
+            }
+        },
+    )
+
+    Card(modifier = Modifier.padding(top = 12.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.aurora_license_home_title),
+                style = MiuixTheme.textStyles.headline2,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(
+                    R.string.aurora_license_home_summary,
+                    licenseInfo.maskedKey,
+                    expiryFormatted,
+                    remainingDays,
+                ),
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Text(
+                text = stringResource(R.string.aurora_license_home_switch_note),
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(
+                    modifier = Modifier.weight(1f),
+                    text = stringResource(R.string.aurora_license_action_verify),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    enabled = !isBusy,
+                    onClick = onRefresh,
+                )
+                TextButton(
+                    modifier = Modifier.weight(1f),
+                    text = stringResource(R.string.aurora_license_action_unbind),
+                    enabled = !isBusy,
+                    onClick = { showUnbindDialog = true },
+                )
+            }
         }
     }
 }

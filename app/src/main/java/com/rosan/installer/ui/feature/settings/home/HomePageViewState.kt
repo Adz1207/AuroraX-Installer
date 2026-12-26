@@ -2,6 +2,8 @@
 // Copyright (C) 2026 InstallerX Revived contributors
 package com.rosan.installer.ui.feature.settings.home
 
+import com.rosan.installer.domain.aurora.AuroraAccessGrantType
+import com.rosan.installer.domain.aurora.license.AuroraLicenseInfo
 import com.rosan.installer.domain.device.model.ShizukuMode
 import com.rosan.installer.domain.settings.model.config.Authorizer
 import com.rosan.installer.domain.settings.model.preferences.RootMode
@@ -27,6 +29,9 @@ class HomePageViewState(
     val customizeAuthorizer: String = "",
     val defaultInstaller: String = "Unknown",
     val deviceName: String = "",
+    val accessGrantType: AuroraAccessGrantType? = null,
+    val licenseInfo: AuroraLicenseInfo? = null,
+    val isLicenseBusy: Boolean = false,
 ) {
     val activate: Boolean get() = isDefaultInstaller
 }
